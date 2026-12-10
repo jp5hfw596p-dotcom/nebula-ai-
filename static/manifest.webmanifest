@@ -1,0 +1,19 @@
+{
+  "name": "NEBULA AI",
+  "short_name": "NEBULA",
+  "description": "Súkromný osobný AI asistent",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090b16",
+  "theme_color": "#090b16",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
