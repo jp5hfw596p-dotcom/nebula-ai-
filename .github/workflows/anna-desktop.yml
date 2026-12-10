@@ -34,3 +34,32 @@ jobs:
         run: python -m json.tool desktop/src-tauri/tauri.conf.json > /dev/null
       - name: Validate capability JSON
         run: python -m json.tool desktop/src-tauri/capabilities/default.json > /dev/null
+
+  native-build:
+    name: Native build (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows
+            os: windows-latest
+          - platform: Linux
+            os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libwebkit2gtk-4.1-dev
+      - run: npm install
+      - name: Compile native desktop application
+        run: npm run tauri -- build --no-bundle
