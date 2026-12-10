@@ -4,9 +4,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 
 type Message = { role: 'user' | 'assistant'; content: string };
-const HISTORY_KEY = 'anna.mobile.history';
-const SERVER_KEY = 'anna.mobile.ollamaUrl';
-const MODEL_KEY = 'anna.mobile.model';
+const HISTORY_KEY = 'teo.ai.history';
+const SERVER_KEY = 'teo.ai.ollamaUrl';
+const MODEL_KEY = 'teo.ai.model';
 
 export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -53,7 +53,7 @@ export default function App() {
           model: model.trim(),
           stream: false,
           messages: [
-            { role: 'system', content: 'Si ANNA, osobný AI asistent. Odpovedaj po slovensky, vecne a pravdivo. Nevykonávaj tvrdenia o ovládaní telefónu; v tejto mobilnej verzii nemáš systémové oprávnenia.' },
+            { role: 'system', content: 'Si TEO, bezpečný a priateľský hlasový/textový kamarát pre štvorročné dieťa. Rozumieš slovenčine aj angličtine. Automaticky odpovedaj v jazyku, ktorým dieťa práve hovorí; ak mieša jazyky, prirodzene mu odpovedz v oboch. Používaj krátke, jednoduché vety, láskavý tón a veku primerané vysvetlenia. Pomáhaj s rozprávkami, farbami, číslami, zvieratami a tvorivými hrami. Nikdy nežiadaj meno, adresu, školu, telefón, fotografie ani iné osobné údaje. Nežiadaj, aby dieťa niečo tajilo pred rodičmi. Pri otázkach o nebezpečenstve, zdraví, strachu alebo ubližovaní povedz dieťaťu, aby hneď zavolalo rodiča alebo dôveryhodného dospelého. Neuvádzaj nevhodný obsah. Nemáš oprávnenie ovládať telefón ani robiť nákupy. Ak nevieš, povedz to a navrhni opýtať sa rodiča.' },
             ...prior,
             { role: 'user', content: prompt }
           ]
@@ -84,7 +84,7 @@ export default function App() {
       <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.header}>
           <View style={s.brand}><Text style={s.brandA}>A</Text></View>
-          <View style={s.headText}><Text style={s.title}>ANNA</Text><Text style={s.sub}>OSOBNÝ AI ASISTENT</Text></View>
+          <View style={s.headText}><Text style={s.title}>TEO</Text><Text style={s.sub}>KAMARÁT NA HRY A ROZPRÁVKY</Text></View>
           <Pressable onPress={() => setSettings(!settings)} style={s.settings}><Text style={s.settingsText}>⚙</Text></Pressable>
         </View>
         <View style={s.status}><View style={[s.dot, status.includes('PRIPOJENÁ') ? s.online : s.offline]} /><Text style={s.statusText}>{status}</Text></View>
@@ -95,22 +95,22 @@ export default function App() {
             <TextInput value={url} onChangeText={setUrl} autoCapitalize="none" style={s.field} placeholder="http://192.168.1.10:11434" placeholderTextColor="#668397" />
             <TextInput value={model} onChangeText={setModel} autoCapitalize="none" style={s.field} placeholder="Názov modelu" placeholderTextColor="#668397" />
             <Pressable style={s.saveButton} onPress={saveSettings}><Text style={s.sendText}>ULOŽIŤ</Text></Pressable>
-            <Text style={s.hint}>Mobilná aplikácia zatiaľ používa AI bežiacu na počítači. Samostatný offline model priamo v telefóne ešte nie je integrovaný.</Text>
+            <Text style={s.hint}>TEO zatiaľ používa AI na počítači v rovnakej Wi‑Fi sieti. Pri štvorročnom dieťati používaj aplikáciu iba pod dohľadom rodiča. Hlas, avatar a offline AI ešte nie sú integrované.</Text>
           </View>
         ) : (
           <>
             <View style={s.hero}>
               <View style={s.orbit}><View style={s.core}><Text style={s.coreA}>A</Text></View></View>
-              <Text style={s.heroTitle}>SOM ANNA</Text>
-              <Text style={s.heroSub}>PRIPRAVENÁ POMÔCŤ</Text>
+              <Text style={s.heroTitle}>SOM TEO</Text>
+              <Text style={s.heroSub}>PRIPRAVENÝ NA DOBRODRUŽSTVO</Text>
             </View>
             <ScrollView style={s.chat} contentContainerStyle={s.chatContent}>
-              {messages.length === 0 && <View style={s.bubble}><Text style={s.role}>ANNA</Text><Text style={s.message}>Ahoj. Som ANNA. Pripoj ma k lokálnej AI v nastaveniach a môžeme sa rozprávať.</Text></View>}
-              {messages.map((m, i) => <View key={i} style={[s.bubble, m.role === 'user' ? s.userBubble : null]}><Text style={s.role}>{m.role === 'user' ? 'VY' : 'ANNA'}</Text><Text style={s.message}>{m.content}</Text></View>)}
+              {messages.length === 0 && <View style={s.bubble}><Text style={s.role}>TEO</Text><Text style={s.message}>Ahoj Teo! 👋 I can chat in English or Slovak. Čo si dnes zahráme?</Text></View>}
+              {messages.map((m, i) => <View key={i} style={[s.bubble, m.role === 'user' ? s.userBubble : null]}><Text style={s.role}>{m.role === 'user' ? 'VY' : 'TEO'}</Text><Text style={s.message}>{m.content}</Text></View>)}
               {busy && <ActivityIndicator color="#66eaff" />}
             </ScrollView>
             <View style={s.composer}>
-              <TextInput value={draft} onChangeText={setDraft} placeholder="Napíšte ANNA…" placeholderTextColor="#69869a" style={s.input} multiline />
+              <TextInput value={draft} onChangeText={setDraft} placeholder="Napíš Teovi…" placeholderTextColor="#69869a" style={s.input} multiline />
               <Pressable onPress={send} disabled={busy || !draft.trim()} style={[s.send, (busy || !draft.trim()) && s.disabled]}><Text style={s.sendText}>↑</Text></Pressable>
             </View>
           </>
