@@ -27,7 +27,7 @@ main{width:100%;max-width:820px;margin:0 auto;flex:1;display:flex;flex-direction
 <form id="authForm"><label class="field" for="email">E-mail</label><input id="email" type="email" autocomplete="email" maxlength="254" required placeholder="meno@email.com">
 <label class="field" for="password">Heslo</label><input id="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required placeholder="Minimálne 10 znakov">
 <button class="primary" id="authSubmit" type="submit">Prihlásiť sa</button><div class="auth-error" id="authError" role="alert"></div></form>
-<p class="switch"><span id="switchText">Ešte nemáš účet?</span> <button class="link" id="switchMode" type="button">Vytvoriť účet</button></p></div></section>
+<p class="switch" id="switchRow"><span id="switchText">Ešte nemáš účet?</span> <button class="link" id="switchMode" type="button">Vytvoriť účet</button></p></div></section>
 <section id="chatView" hidden>
 <div class="welcome" id="welcome"><div class="orb"></div><h2>Vitaj v NEBULA AI</h2><p>Čo dnes spolu vytvoríme?</p></div>
 <div class="suggestions" id="suggestions"><button class="suggestion" data-prompt="Vysvetli mi zložité veci jednoducho.">✧ Vysvetli mi niečo zložité</button><button class="suggestion" data-prompt="Pomôž mi naplánovať nový projekt.">⌘ Naplánuj nový projekt</button><button class="suggestion" data-prompt="Napíš profesionálny e-mail v slovenčine.">✎ Napíš profesionálny e-mail</button><button class="suggestion" data-prompt="Nauč ma niečo nové krok za krokom.">◎ Nauč ma niečo nové</button></div>
@@ -49,5 +49,6 @@ document.querySelectorAll('.suggestion').forEach(b=>b.addEventListener('click',(
 $('prompt').addEventListener('input',()=>{$('prompt').style.height='auto';$('prompt').style.height=Math.min($('prompt').scrollHeight,160)+'px';});
 $('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit();}});
 async function checkHealth(){try{const r=await fetch('/api/health');const d=await r.json();$('statusDot').style.background=d.configured?'#57d69a':'#e8b65b';$('statusText').textContent=d.configured?'AI pripravená':'Čaká sa na API kľúč';}catch{$('statusText').textContent='Server nie je dostupný';}}
-(async()=>{try{const r=await fetch('/api/me');if(r.ok){const d=await r.json();showChat(d.user.email);checkHealth();return;}}catch{}showAuth();checkHealth();})();
+async function checkRegistration(){try{const r=await fetch('/api/registration-status');const d=await r.json();$('switchRow').hidden=!d.enabled;}catch{$('switchRow').hidden=false;}}
+(async()=>{try{const r=await fetch('/api/me');if(r.ok){const d=await r.json();showChat(d.user.email);checkHealth();return;}}catch{}showAuth();checkHealth();checkRegistration();})();
 </script></body></html>
