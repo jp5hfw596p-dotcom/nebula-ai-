@@ -1,6 +1,6 @@
 {
   "name": "teo-ai",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "main": "node_modules/expo/AppEntry.js",
   "scripts": {
@@ -17,7 +17,6 @@
     "react-native": "0.79.5",
     "expo-speech": "~13.1.7",
     "expo-secure-store": "~14.2.3",
-    "llama.rn": "0.13.0-rc.13",
     "expo-file-system": "~18.1.11"
   },
   "devDependencies": {
