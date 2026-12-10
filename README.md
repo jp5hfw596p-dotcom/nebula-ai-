@@ -5,6 +5,8 @@ NEBULA AI is a responsive Slovak-first AI chat application with a FastAPI backen
 ## Features
 
 - Responsive chat interface for desktop and mobile
+- Installable iPhone web app (PWA) with home-screen support
+- One-owner registration protected by a private setup key
 - User registration and sign-in using email and password
 - Passwords stored as PBKDF2-HMAC-SHA256 hashes with individual random salts
 - Opaque random session tokens; only token hashes are stored in SQLite
@@ -20,15 +22,18 @@ NEBULA AI is a responsive Slovak-first AI chat application with a FastAPI backen
 
    `pip install -r requirements.txt`
 
-4. Copy `.env.example` to `.env` and set your API key:
+4. Copy `.env.example` to `.env` and set these secrets:
 
-   `OPENAI_API_KEY=your_real_api_key`
+   - `OPENAI_API_KEY` — your OpenAI API key
+   - `NEBULA_SETUP_KEY` — a long private random key (at least 16 characters); required to create the first account
+   - `COOKIE_SECURE=false` for local HTTP testing; set it to `true` behind HTTPS
 
 5. Start the server:
 
    `uvicorn app:app --reload`
 
-6. Open http://127.0.0.1:8000 and create an account.
+6. Open http://127.0.0.1:8000 and create your account using the setup key.
+7. On iPhone, open the deployed HTTPS address in Safari, tap Share, then Add to Home Screen.
 
 ## Configuration
 
@@ -36,11 +41,13 @@ NEBULA AI is a responsive Slovak-first AI chat application with a FastAPI backen
 - `OPENAI_MODEL` — optional model name; defaults to `gpt-4.1-mini`.
 - `NEBULA_DB_PATH` — optional SQLite database path; defaults to `nebula.db` in the project directory.
 - `COOKIE_SECURE` — set to `true` when deployed behind HTTPS. Keep false only for local HTTP development.
+- `NEBULA_SETUP_KEY` — private one-time registration key. Registration is hidden and blocked unless this secret is configured; after the first account is created, registration closes automatically. Never commit the real value.
 
 ## API
 
 - `GET /api/health` — service status and whether an API key is configured.
-- `POST /api/register` — create an account and sign in.
+- `GET /api/registration-status` — whether the one-time registration window is enabled.
+- `POST /api/register` — create the single owner account using the setup key; registration then locks.
 - `POST /api/login` — sign in.
 - `GET /api/me` — get the current account.
 - `POST /api/logout` — revoke the current session.
