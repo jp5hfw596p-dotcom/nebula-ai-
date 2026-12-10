@@ -1,0 +1,137 @@
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, Pressable, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { StatusBar } from 'expo-status-bar';
+
+type Message = { role: 'user' | 'assistant'; content: string };
+const HISTORY_KEY = 'anna.mobile.history';
+const SERVER_KEY = 'anna.mobile.ollamaUrl';
+const MODEL_KEY = 'anna.mobile.model';
+
+export default function App() {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [url, setUrl] = useState('http://192.168.1.10:11434');
+  const [model, setModel] = useState('qwen2.5:3b');
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [status, setStatus] = useState('LOKÁLNA AI NEPRIPOJENÁ');
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const [h, u, m] = await Promise.all([
+          AsyncStorage.getItem(HISTORY_KEY), AsyncStorage.getItem(SERVER_KEY), AsyncStorage.getItem(MODEL_KEY)
+        ]);
+        if (h) setMessages(JSON.parse(h));
+        if (u) setUrl(u);
+        if (m) setModel(m);
+      } catch { setStatus('HISTÓRIU SA NEPODARILO NAČÍTAŤ'); }
+    })();
+  }, []);
+
+  async function save(next: Message[]) {
+    setMessages(next);
+    try { await AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(next.slice(-60))); } catch {}
+  }
+
+  async function send() {
+    const prompt = draft.trim();
+    if (!prompt || busy) return;
+    const prior = messages.slice(-12);
+    const next = [...messages, { role: 'user' as const, content: prompt }];
+    setDraft('');
+    await save(next);
+    setBusy(true);
+    setStatus('SPOJENIE S LOKÁLNOU AI…');
+    try {
+      const base = url.trim().replace(/\/$/, '');
+      const response = await fetch(base + '/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: model.trim(),
+          stream: false,
+          messages: [
+            { role: 'system', content: 'Si ANNA, osobný AI asistent. Odpovedaj po slovensky, vecne a pravdivo. Nevykonávaj tvrdenia o ovládaní telefónu; v tejto mobilnej verzii nemáš systémové oprávnenia.' },
+            ...prior,
+            { role: 'user', content: prompt }
+          ]
+        })
+      });
+      if (!response.ok) throw new Error('Ollama odpovedala HTTP ' + response.status);
+      const data = await response.json();
+      const answer = data?.message?.content;
+      if (typeof answer !== 'string' || !answer.trim()) throw new Error('Model nevrátil odpoveď.');
+      await save([...next, { role: 'assistant', content: answer.trim() }]);
+      setStatus('LOKÁLNA AI PRIPOJENÁ');
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      await save([...next, { role: 'assistant', content: 'Nepodarilo sa pripojiť k lokálnej AI. Skontroluj adresu Ollama, rovnakú Wi-Fi sieť a nastavenie prístupu v počítači. Detail: ' + reason }]);
+      setStatus('LOKÁLNA AI OFFLINE');
+    } finally { setBusy(false); }
+  }
+
+  async function saveSettings() {
+    await Promise.all([AsyncStorage.setItem(SERVER_KEY, url.trim()), AsyncStorage.setItem(MODEL_KEY, model.trim())]);
+    setSettings(false);
+    setStatus('ADRESA ULOŽENÁ – PRIPOJENIE SA OVERÍ PRI SPRÁVE');
+  }
+
+  return (
+    <SafeAreaView style={s.safe}>
+      <StatusBar style="light" />
+      <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={s.header}>
+          <View style={s.brand}><Text style={s.brandA}>A</Text></View>
+          <View style={s.headText}><Text style={s.title}>ANNA</Text><Text style={s.sub}>OSOBNÝ AI ASISTENT</Text></View>
+          <Pressable onPress={() => setSettings(!settings)} style={s.settings}><Text style={s.settingsText}>⚙</Text></Pressable>
+        </View>
+        <View style={s.status}><View style={[s.dot, status.includes('PRIPOJENÁ') ? s.online : s.offline]} /><Text style={s.statusText}>{status}</Text></View>
+        {settings ? (
+          <View style={s.settingsPanel}>
+            <Text style={s.panelTitle}>LOKÁLNA AI – OLLAMA</Text>
+            <Text style={s.hint}>Zadaj IP adresu počítača v rovnakej Wi-Fi sieti, napr. http://192.168.1.10:11434</Text>
+            <TextInput value={url} onChangeText={setUrl} autoCapitalize="none" style={s.field} placeholder="http://192.168.1.10:11434" placeholderTextColor="#668397" />
+            <TextInput value={model} onChangeText={setModel} autoCapitalize="none" style={s.field} placeholder="Názov modelu" placeholderTextColor="#668397" />
+            <Pressable style={s.saveButton} onPress={saveSettings}><Text style={s.sendText}>ULOŽIŤ</Text></Pressable>
+            <Text style={s.hint}>Mobilná aplikácia zatiaľ používa AI bežiacu na počítači. Samostatný offline model priamo v telefóne ešte nie je integrovaný.</Text>
+          </View>
+        ) : (
+          <>
+            <View style={s.hero}>
+              <View style={s.orbit}><View style={s.core}><Text style={s.coreA}>A</Text></View></View>
+              <Text style={s.heroTitle}>SOM ANNA</Text>
+              <Text style={s.heroSub}>PRIPRAVENÁ POMÔCŤ</Text>
+            </View>
+            <ScrollView style={s.chat} contentContainerStyle={s.chatContent}>
+              {messages.length === 0 && <View style={s.bubble}><Text style={s.role}>ANNA</Text><Text style={s.message}>Ahoj. Som ANNA. Pripoj ma k lokálnej AI v nastaveniach a môžeme sa rozprávať.</Text></View>}
+              {messages.map((m, i) => <View key={i} style={[s.bubble, m.role === 'user' ? s.userBubble : null]}><Text style={s.role}>{m.role === 'user' ? 'VY' : 'ANNA'}</Text><Text style={s.message}>{m.content}</Text></View>)}
+              {busy && <ActivityIndicator color="#66eaff" />}
+            </ScrollView>
+            <View style={s.composer}>
+              <TextInput value={draft} onChangeText={setDraft} placeholder="Napíšte ANNA…" placeholderTextColor="#69869a" style={s.input} multiline />
+              <Pressable onPress={send} disabled={busy || !draft.trim()} style={[s.send, (busy || !draft.trim()) && s.disabled]}><Text style={s.sendText}>↑</Text></Pressable>
+            </View>
+          </>
+        )}
+        <Text style={s.footer}>LOKÁLNE ULOŽENÁ HISTÓRIA • BEZ GOOGLE</Text>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: '#050b14' }, flex: { flex: 1, paddingHorizontal: 18 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingTop: 12, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: '#18364b' },
+  brand: { width: 44, height: 44, borderRadius: 13, borderWidth: 1, borderColor: '#47dff1', alignItems: 'center', justifyContent: 'center', shadowColor: '#2bdcf7', shadowOpacity: .4, shadowRadius: 12 },
+  brandA: { color: '#b7f8ff', fontSize: 28, fontWeight: '300' }, headText: { marginLeft: 12, flex: 1 }, title: { color: '#eafaff', fontSize: 19, letterSpacing: 4, fontWeight: '700' }, sub: { color: '#7193a8', fontSize: 9, letterSpacing: 2 },
+  settings: { padding: 10 }, settingsText: { color: '#79e9f5', fontSize: 23 }, status: { flexDirection: 'row', alignItems: 'center', paddingVertical: 13, gap: 8 },
+  dot: { width: 7, height: 7, borderRadius: 8 }, online: { backgroundColor: '#48e4c2' }, offline: { backgroundColor: '#d59b57' }, statusText: { color: '#8aa8bb', fontSize: 9, letterSpacing: 1.4 },
+  hero: { alignItems: 'center', paddingVertical: 22 }, orbit: { width: 116, height: 116, borderRadius: 70, borderWidth: 1, borderColor: '#2d9eb8', alignItems: 'center', justifyContent: 'center', backgroundColor: '#0b2030', shadowColor: '#27d8f4', shadowOpacity: .3, shadowRadius: 25 }, core: { width: 88, height: 88, borderRadius: 50, borderWidth: 1, borderColor: '#66eaff', alignItems: 'center', justifyContent: 'center' }, coreA: { color: '#b9f8ff', fontSize: 58, fontWeight: '200', textShadowColor: '#30d8f2', textShadowRadius: 16 },
+  heroTitle: { color: '#6ce8f7', fontSize: 10, letterSpacing: 4, marginTop: 14 }, heroSub: { color: '#6d8799', fontSize: 9, letterSpacing: 2, marginTop: 5 },
+  chat: { flex: 1, marginTop: 8 }, chatContent: { gap: 12, paddingBottom: 18 }, bubble: { backgroundColor: '#0a1c2b', borderLeftWidth: 2, borderLeftColor: '#2caec0', borderRadius: 8, padding: 12 }, userBubble: { borderLeftWidth: 0, borderRightWidth: 2, borderRightColor: '#54c9ad' }, role: { color: '#70e4f2', fontSize: 9, letterSpacing: 1.5, marginBottom: 5 }, message: { color: '#d2e3ed', fontSize: 13, lineHeight: 20 },
+  composer: { flexDirection: 'row', alignItems: 'center', gap: 9, borderTopWidth: 1, borderTopColor: '#18364b', paddingTop: 12 }, input: { flex: 1, minHeight: 46, maxHeight: 110, backgroundColor: '#091a29', borderColor: '#1b3d53', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: '#eafaff', fontSize: 13 }, send: { width: 44, height: 44, borderRadius: 10, backgroundColor: '#38c9dc', alignItems: 'center', justifyContent: 'center' }, disabled: { opacity: .4 }, sendText: { color: '#03111b', fontSize: 20, fontWeight: '700' },
+  settingsPanel: { backgroundColor: '#091a29', borderWidth: 1, borderColor: '#1b3d53', borderRadius: 14, padding: 16, gap: 12, marginTop: 20 }, panelTitle: { color: '#73e8f5', letterSpacing: 2, fontSize: 12 }, hint: { color: '#8ba6b7', fontSize: 11, lineHeight: 17 }, field: { borderWidth: 1, borderColor: '#1b3d53', backgroundColor: '#050f1a', borderRadius: 9, padding: 12, color: '#eafaff', fontSize: 13 }, saveButton: { backgroundColor: '#38c9dc', borderRadius: 9, padding: 13, alignItems: 'center' },
+  footer: { color: '#58778d', fontSize: 8, letterSpacing: 1, textAlign: 'center', paddingVertical: 14 }
+});
