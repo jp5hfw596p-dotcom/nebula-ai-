@@ -105,5 +105,9 @@ document.querySelector('#settings-button').addEventListener('click', () => {
   addMessage('ANNA', 'Konverzácia sa ukladá lokálne v dátovom priečinku aplikácie. Cloudová synchronizácia nie je zapnutá.');
 });
 
-await restoreHistory();
-await refreshLocalAi();
+async function initializeAnna() {
+  await restoreHistory();
+  await refreshLocalAi();
+}
+
+initializeAnna();
