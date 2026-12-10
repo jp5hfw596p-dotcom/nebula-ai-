@@ -120,6 +120,13 @@ def health():
     return {"status": "ok", "name": "NEBULA AI", "configured": bool(os.getenv("OPENAI_API_KEY"))}
 
 
+@app.get("/api/registration-status")
+def registration_status():
+    with db() as con:
+        count = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+    return {"enabled": count == 0}
+
+
 @app.post("/api/register")
 def register(data: Credentials, response: Response):
     email = data.email.strip().lower()
@@ -129,6 +136,10 @@ def register(data: Credentials, response: Response):
     password_hash = hash_password(data.password, salt)
     try:
         with db() as con:
+            con.execute("BEGIN IMMEDIATE")
+            count = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            if count > 0:
+                raise HTTPException(status_code=403, detail="Registrácia je už uzamknutá. NEBULA AI je nastavená pre jedného používateľa.")
             cursor = con.execute(
                 "INSERT INTO users(email,password_hash,salt,created_at) VALUES(?,?,?,?)",
                 (email, password_hash, salt.hex(), datetime.now(timezone.utc).isoformat()),
