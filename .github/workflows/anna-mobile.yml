@@ -7,7 +7,7 @@ on:
       - "mobile/**"
       - ".github/workflows/anna-mobile.yml"
   pull_request:
-    branches: [anna-mobile]
+    branches: [teo-ai]
     paths:
       - "mobile/**"
       - ".github/workflows/anna-mobile.yml"
