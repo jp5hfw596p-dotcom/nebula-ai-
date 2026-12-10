@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="sk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#050a12" />
+    <title>ANNA Desktop</title>
+  </head>
+  <body>
+    <div id="app">
+      <aside class="rail">
+        <div class="brand-mark">A</div>
+        <button class="rail-button active" aria-label="Asistentka">✧</button>
+        <button class="rail-button" aria-label="Nastavenia" id="settings-button">⚙</button>
+        <div class="rail-spacer"></div>
+        <span class="status-dot" title="Lokálna aplikácia"></span>
+      </aside>
+      <main class="workspace">
+        <header class="topbar">
+          <div><span class="eyebrow">DESKTOP INTELLIGENCE</span><h1>ANNA <span>DESKTOP</span></h1></div>
+          <div class="system-state"><i></i> PRIPRAVENÁ NA SPUSTENIE</div>
+        </header>
+        <section class="stage">
+          <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+          <div class="holo-core"><div class="core-ring"></div><div class="core-letter">A</div></div>
+          <div class="stage-label"><span class="pulse"></span> ANNA / DESKTOP CORE</div>
+          <p class="stage-caption">Vaša osobná asistentka. Priamo vo vašom počítači.</p>
+        </section>
+        <section class="console">
+          <div class="console-heading"><span>PRACOVNÝ PRIESTOR</span><span class="local-tag">LOKÁLNE ROZHRANIE</span></div>
+          <div class="messages" id="messages"><div class="welcome"><b>ANNA</b><p>Rozhranie je pripravené. Hlas, lokálny model a ovládanie počítača doplníme v ďalších krokoch.</p></div></div>
+          <form id="chat-form" class="composer">
+            <input id="message-input" autocomplete="off" placeholder="Napíšte správu pre ANNA..." aria-label="Správa pre ANNA" />
+            <button type="submit" aria-label="Odoslať">↑</button>
+          </form>
+          <div class="composer-note">Zatiaľ ide o základné desktopové rozhranie. Aplikácia ešte nevykonáva systémové príkazy.</div>
+        </section>
+        <footer><span>ANNA DESKTOP · PROTOTYP 0.1.0</span><span>BEZ CLOUDOVÉHO PRIPOJENIA</span></footer>
+      </main>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
