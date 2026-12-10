@@ -3,12 +3,14 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, SafeAreaView, Scroll
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import * as Speech from 'expo-speech';
+import * as SecureStore from 'expo-secure-store';
 
 type Message = { role: 'user' | 'assistant'; content: string };
 const HISTORY_KEY = 'teo.ai.history';
 const SERVER_KEY = 'teo.ai.ollamaUrl';
 const MODEL_KEY = 'teo.ai.model';
 const PARENT_PIN_KEY = 'teo.ai.parentPin';
+const VOICE_KEY = 'teo.ai.voiceEnabled';
 
 function speechLanguage(text: string): 'sk-SK' | 'en-IE' {
   const lower = text.toLowerCase();
@@ -30,16 +32,18 @@ export default function App() {
   const [pinInput, setPinInput] = useState('');
   const [parentUnlocked, setParentUnlocked] = useState(false);
   const [pinError, setPinError] = useState('');
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     (async () => {
       try {
-        const [h, u, m, p] = await Promise.all([
-          AsyncStorage.getItem(HISTORY_KEY), AsyncStorage.getItem(SERVER_KEY), AsyncStorage.getItem(MODEL_KEY), AsyncStorage.getItem(PARENT_PIN_KEY)
+        const [h, u, m, v, p] = await Promise.all([
+          AsyncStorage.getItem(HISTORY_KEY), AsyncStorage.getItem(SERVER_KEY), AsyncStorage.getItem(MODEL_KEY), AsyncStorage.getItem(VOICE_KEY), SecureStore.getItemAsync(PARENT_PIN_KEY)
         ]);
         if (h) setMessages(JSON.parse(h));
         if (u) setUrl(u);
         if (m) setModel(m);
+        if (v !== null) setVoiceEnabled(v === 'true');
         if (p) setParentPin(p);
       } catch { setStatus('HISTÓRIU SA NEPODARILO NAČÍTAŤ'); }
     })();
@@ -98,14 +102,47 @@ export default function App() {
   function unlockParent() {
     if (!/^\d{4,6}$/.test(pinInput)) { setPinError('Zadaj 4 až 6 číslic.'); return; }
     if (parentPin && pinInput !== parentPin) { setPinError('Nesprávny PIN.'); setPinInput(''); return; }
-    if (!parentPin) { setParentPin(pinInput); AsyncStorage.setItem(PARENT_PIN_KEY, pinInput).catch(() => {}); }
+    if (!parentPin) { setParentPin(pinInput); SecureStore.setItemAsync(PARENT_PIN_KEY, pinInput).catch(() => setPinError('PIN sa nepodarilo bezpečne uložiť.')); }
     setParentUnlocked(true); setPinInput(''); setPinError('');
   }
 
+  function validLocalEndpoint(value: string) {
+    try {
+      const parsed = new URL(value.trim());
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+      const host = parsed.hostname.toLowerCase();
+      return host === 'localhost' || host === '127.0.0.1' || /^192\.168\./.test(host) ||
+        /^10\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host.endsWith('.local');
+    } catch { return false; }
+  }
+
+  async function testConnection() {
+    if (!validLocalEndpoint(url)) { setPinError('Zadaj lokálnu IP adresu, napr. http://192.168.1.10:11434'); return; }
+    setChecking(true); setPinError(''); setStatus('OVERUJEM SPOJENIE…');
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(url.trim().replace(/\/$/, '') + '/api/tags', { signal: controller.signal });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const data = await response.json();
+      const names = Array.isArray(data?.models) ? data.models.map((x: any) => x.name).filter(Boolean) : [];
+      setStatus(names.length ? 'AI PRIPOJENÁ • ' + names.slice(0, 2).join(', ') : 'OLLAMA BEŽÍ, NAINŠTALUJ MODEL');
+    } catch (e) {
+      setStatus(e instanceof Error && e.name === 'AbortError' ? 'ČASOVÝ LIMIT – SKONTROLUJ WI-FI' : 'AI NEDOSTUPNÁ – SKONTROLUJ OLLAMA');
+    } finally { clearTimeout(timeout); setChecking(false); }
+  }
+
   async function saveSettings() {
-    await Promise.all([AsyncStorage.setItem(SERVER_KEY, url.trim()), AsyncStorage.setItem(MODEL_KEY, model.trim())]);
-    setSettings(false);
-    setStatus('ADRESA ULOŽENÁ – PRIPOJENIE SA OVERÍ PRI SPRÁVE');
+    if (!validLocalEndpoint(url)) { setPinError('Použi lokálnu IP adresu počítača.'); return; }
+    if (!model.trim()) { setPinError('Zadaj názov AI modelu.'); return; }
+    try {
+      await Promise.all([
+        AsyncStorage.setItem(SERVER_KEY, url.trim().replace(/\/$/, '')),
+        AsyncStorage.setItem(MODEL_KEY, model.trim()),
+        AsyncStorage.setItem(VOICE_KEY, String(voiceEnabled))
+      ]);
+      setSettings(false); setStatus('NASTAVENIA ULOŽENÉ');
+    } catch { setPinError('Nastavenia sa nepodarilo uložiť.'); }
   }
 
   return (
@@ -133,11 +170,13 @@ export default function App() {
             <Text style={s.hint}>Prístup rodiča je odomknutý.</Text>
             <Pressable style={s.saveButton} onPress={async () => { await AsyncStorage.removeItem(HISTORY_KEY); await save([]); }}><Text style={s.sendText}>VYMAZAŤ HISTÓRIU ROZHOVOROV</Text></Pressable>
             <Text style={s.panelTitle}>LOKÁLNA AI – OLLAMA</Text>
-            <Pressable style={s.voiceToggle} onPress={() => { const next = !voiceEnabled; setVoiceEnabled(next); if (!next) Speech.stop(); }}><Text style={s.hint}>HLASOVÉ ODPOVEDE: {voiceEnabled ? 'ZAPNUTÉ 🔊' : 'VYPNUTÉ'}</Text></Pressable>
+            <Pressable style={s.voiceToggle} onPress={() => { const next = !voiceEnabled; setVoiceEnabled(next); AsyncStorage.setItem(VOICE_KEY, String(next)).catch(() => {}); if (!next) Speech.stop(); }}><Text style={s.hint}>HLASOVÉ ODPOVEDE: {voiceEnabled ? 'ZAPNUTÉ 🔊' : 'VYPNUTÉ'}</Text></Pressable>
             <Text style={s.hint}>Zadaj IP adresu počítača v rovnakej Wi-Fi sieti, napr. http://192.168.1.10:11434</Text>
             <TextInput value={url} onChangeText={setUrl} autoCapitalize="none" style={s.field} placeholder="http://192.168.1.10:11434" placeholderTextColor="#668397" />
             <TextInput value={model} onChangeText={setModel} autoCapitalize="none" style={s.field} placeholder="Názov modelu" placeholderTextColor="#668397" />
             <Pressable style={s.saveButton} onPress={saveSettings}><Text style={s.sendText}>ULOŽIŤ</Text></Pressable>
+            <Pressable style={s.testButton} onPress={testConnection} disabled={checking}><Text style={s.testText}>{checking ? 'OVERUJEM…' : 'TESTOVAŤ PRIPOJENIE'}</Text></Pressable>
+            {!!pinError && <Text style={s.error}>{pinError}</Text>}
             <Text style={s.hint}>TEO zatiaľ používa AI na počítači v rovnakej Wi‑Fi sieti. Pri štvorročnom dieťati používaj aplikáciu iba pod dohľadom rodiča. Hlas používa systémový slovenský alebo anglický hlas zariadenia. Presná kópia hlasu dieťaťa sa nevytvára. Mikrofonický vstup a offline AI ešte nie sú integrované.</Text>
           </View>
         ) : (
@@ -179,6 +218,6 @@ const s = StyleSheet.create({
   ideas: { maxHeight: 66, flexGrow: 0, marginTop: 3, marginBottom: 8 }, ideaRow: { gap: 8, alignItems: 'center' }, idea: { minWidth: 76, backgroundColor: '#0a1c2b', borderWidth: 1, borderColor: '#24536a', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10, alignItems: 'center' }, ideaEmoji: { fontSize: 19 }, ideaText: { color: '#b8e9f0', fontSize: 10, marginTop: 3 },
   chat: { flex: 1, marginTop: 8 }, chatContent: { gap: 12, paddingBottom: 18 }, bubble: { backgroundColor: '#0a1c2b', borderLeftWidth: 2, borderLeftColor: '#2caec0', borderRadius: 8, padding: 12 }, userBubble: { borderLeftWidth: 0, borderRightWidth: 2, borderRightColor: '#54c9ad' }, role: { color: '#70e4f2', fontSize: 9, letterSpacing: 1.5, marginBottom: 5 }, message: { color: '#d2e3ed', fontSize: 13, lineHeight: 20 },
   composer: { flexDirection: 'row', alignItems: 'center', gap: 9, borderTopWidth: 1, borderTopColor: '#18364b', paddingTop: 12 }, input: { flex: 1, minHeight: 46, maxHeight: 110, backgroundColor: '#091a29', borderColor: '#1b3d53', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: '#eafaff', fontSize: 13 }, send: { width: 44, height: 44, borderRadius: 10, backgroundColor: '#38c9dc', alignItems: 'center', justifyContent: 'center' }, disabled: { opacity: .4 }, sendText: { color: '#03111b', fontSize: 20, fontWeight: '700' },
-  settingsPanel: { backgroundColor: '#091a29', borderWidth: 1, borderColor: '#1b3d53', borderRadius: 14, padding: 16, gap: 12, marginTop: 20 }, panelTitle: { color: '#73e8f5', letterSpacing: 2, fontSize: 12 }, hint: { color: '#8ba6b7', fontSize: 11, lineHeight: 17 }, field: { borderWidth: 1, borderColor: '#1b3d53', backgroundColor: '#050f1a', borderRadius: 9, padding: 12, color: '#eafaff', fontSize: 13 }, saveButton: { backgroundColor: '#38c9dc', borderRadius: 9, padding: 13, alignItems: 'center' },
+  settingsPanel: { backgroundColor: '#091a29', borderWidth: 1, borderColor: '#1b3d53', borderRadius: 14, padding: 16, gap: 12, marginTop: 20 }, panelTitle: { color: '#73e8f5', letterSpacing: 2, fontSize: 12 }, hint: { color: '#8ba6b7', fontSize: 11, lineHeight: 17 }, field: { borderWidth: 1, borderColor: '#1b3d53', backgroundColor: '#050f1a', borderRadius: 9, padding: 12, color: '#eafaff', fontSize: 13 }, saveButton: { backgroundColor: '#38c9dc', borderRadius: 9, padding: 13, alignItems: 'center' }, testButton: { borderWidth: 1, borderColor: '#38c9dc', borderRadius: 9, padding: 13, alignItems: 'center' }, testText: { color: '#8deefa', fontSize: 12, fontWeight: '700' },
   error: { color: '#ff9c9c', fontSize: 11 }, footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14 }, footer: { color: '#58778d', fontSize: 8, letterSpacing: 1, textAlign: 'center' }, footerAction: { color: '#79e9f5', fontSize: 9, letterSpacing: 1 }, replay: { alignSelf: 'flex-start', marginTop: 10, paddingVertical: 5, paddingHorizontal: 8, borderRadius: 7, backgroundColor: '#123246' }, replayText: { color: '#8deefa', fontSize: 10, letterSpacing: 1 }, voiceToggle: { paddingVertical: 4 }
 });
