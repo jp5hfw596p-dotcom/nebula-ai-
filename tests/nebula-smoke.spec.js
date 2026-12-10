@@ -65,3 +65,53 @@ test('NEBULA public page, protected API and 3D module smoke test', async ({ page
   expect(pageErrors, 'The page should not throw JavaScript exceptions').toEqual([]);
   expect(consoleErrors, 'The page should not emit browser console errors').toEqual([]);
 });
+
+
+test('Authenticated chat screen and hologram UI (frontend simulation)', async ({ page }, testInfo) => {
+  // Simulate a valid session only in the browser test. No real account or password is used.
+  await page.route('**/api/me', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ user: { email: 'browser-test@nebula.invalid' } })
+  }));
+  await page.route('**/api/health', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ status: 'ok', name: 'NEBULA AI', configured: true })
+  }));
+  await page.route('**/api/chat', async route => {
+    const payload = route.request().postDataJSON();
+    expect(payload.messages.at(-1).content).toBe('Ahoj NEBULA');
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ reply: 'Ahoj! Som pripravená pomôcť.' })
+    });
+  });
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#chatView')).toBeVisible();
+  await expect(page.locator('#accountEmail')).toHaveText('browser-test@nebula.invalid');
+  await page.locator('#holo3d canvas').waitFor({ state: 'attached', timeout: 25000 });
+
+  const hologram = await page.locator('#holo3d canvas').evaluate(canvas => {
+    const rect = canvas.getBoundingClientRect();
+    return { width: rect.width, height: rect.height, webgl: !!(canvas.getContext('webgl2') || canvas.getContext('webgl')) };
+  });
+  expect(hologram.width).toBeGreaterThan(100);
+  expect(hologram.height).toBeGreaterThan(100);
+  expect(hologram.webgl).toBe(true);
+
+  await page.screenshot({ path: testInfo.outputPath('nebula-authenticated-chat.png'), fullPage: true });
+  await page.locator('#voiceToggle').click(); // Disable speech output in headless CI.
+  await page.locator('#prompt').fill('Ahoj NEBULA');
+  await page.locator('#send').click();
+  await expect(page.locator('#messages')).toContainText('Ahoj! Som pripravená pomôcť.');
+  await expect(page.locator('#holoCaption')).toContainText('online');
+
+  await page.evaluate(() => window.nebula3d.setState('speaking'));
+  await expect(page.locator('#holoCaption')).toContainText('rozpráva');
+  await page.evaluate(() => window.nebula3d.setState('listening'));
+  await expect(page.locator('#holoCaption')).toContainText('počúva');
+  await page.evaluate(() => window.nebula3d.setState('idle'));
+});
