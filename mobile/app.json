@@ -9,17 +9,18 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.teo.ai",
-      "infoPlist": {
-        "NSLocalNetworkUsageDescription": "TEO AI sa pripája k AI serveru na vašej domácej Wi-Fi sieti.",
-        "NSAppTransportSecurity": {
-          "NSAllowsArbitraryLoads": true
-        }
-      }
+      "infoPlist": {}
     },
     "android": {
       "package": "com.teo.ai",
       "edgeToEdgeEnabled": true,
-      "usesCleartextTraffic": true
-    }
+      "usesCleartextTraffic": false,
+      "permissions": [
+        "INTERNET"
+      ]
+    },
+    "plugins": [
+      "llama.rn"
+    ]
   }
 }
