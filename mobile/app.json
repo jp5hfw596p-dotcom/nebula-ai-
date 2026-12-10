@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "ANNA",
+    "slug": "anna-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.anna.mobile"
+    },
+    "android": {
+      "package": "com.anna.mobile",
+      "edgeToEdgeEnabled": true
+    }
+  }
+}
