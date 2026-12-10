@@ -89,7 +89,8 @@ $('chatForm').addEventListener('submit',e=>{e.preventDefault();ask($('prompt').v
 document.querySelectorAll('.suggestion').forEach(b=>b.addEventListener('click',()=>ask(b.dataset.prompt)));
 $('prompt').addEventListener('input',()=>{$('prompt').style.height='auto';$('prompt').style.height=Math.min($('prompt').scrollHeight,160)+'px';});
 $('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit();}});
-if('speechSynthesis'in window){window.speechSynthesis.getVoices();window.speechSynthesis.onvoiceschanged=()=>window.speechSynthesis.getVoices();}\nasync function checkHealth(){try{const r=await fetch('/api/health');const d=await r.json();$('statusDot').style.background=d.configured?'#57d69a':'#e8b65b';$('statusText').textContent=d.configured?'AI pripravená':'Čaká sa na API kľúč';}catch{$('statusText').textContent='Server nie je dostupný';}}
+if('speechSynthesis'in window){window.speechSynthesis.getVoices();window.speechSynthesis.onvoiceschanged=()=>window.speechSynthesis.getVoices();}
+async function checkHealth(){try{const r=await fetch('/api/health');const d=await r.json();$('statusDot').style.background=d.configured?'#57d69a':'#e8b65b';$('statusText').textContent=d.configured?'AI pripravená':'Čaká sa na API kľúč';}catch{$('statusText').textContent='Server nie je dostupný';}}
 async function checkRegistration(){try{const r=await fetch('/api/registration-status');const d=await r.json();$('switchRow').hidden=!d.enabled;}catch{$('switchRow').hidden=true;}}
 if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {})); }
 (async()=>{try{const r=await fetch('/api/me');if(r.ok){const d=await r.json();showChat(d.user.email);checkHealth();return;}}catch{}showAuth();checkHealth();checkRegistration();})();
