@@ -26,8 +26,8 @@ jobs:
       - run: npm install
       - run: npx expo export --platform all
 
-  android-debug-apk:
-    name: Build Android test APK
+  android-release-apk:
+    name: Build Android standalone APK
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -44,12 +44,18 @@ jobs:
       - run: npm install
       - name: Generate Android project
         run: npx expo prebuild --platform android --non-interactive
-      - name: Build debug APK
+      - name: Build standalone release APK
         working-directory: mobile/android
-        run: ./gradlew assembleDebug
-      - name: Upload Android test APK
+        run: ./gradlew assembleRelease
+      - name: Verify embedded JavaScript bundle
+        working-directory: mobile/android
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          unzip -l "$APK" | grep -E 'assets/index.android.bundle|assets/index.android.bundle.hbc'
+      - name: Upload Android standalone APK
         uses: actions/upload-artifact@v4
         with:
-          name: anna-android-debug-apk
-          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          name: anna-android-standalone-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
