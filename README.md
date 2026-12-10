@@ -1,13 +1,15 @@
 # NEBULA AI
 
-NEBULA AI is a responsive Slovak-first AI chat application with a FastAPI backend and a lightweight browser interface.
+NEBULA AI is a responsive Slovak-first AI chat application with a FastAPI backend.
 
 ## Features
 
-- Responsive chat UI for desktop and mobile
-- OpenAI API integration on the server (the API key is never sent to the browser)
-- Conversation context retained while the page is open
-- Health endpoint and clear configuration errors
+- Responsive chat interface for desktop and mobile
+- User registration and sign-in using email and password
+- Passwords stored as PBKDF2-HMAC-SHA256 hashes with individual random salts
+- Opaque random session tokens; only token hashes are stored in SQLite
+- HttpOnly, SameSite=Lax session cookie
+- Authenticated AI chat using the OpenAI API (API key remains on the server)
 - Docker-ready deployment
 
 ## Run locally
@@ -26,24 +28,32 @@ NEBULA AI is a responsive Slovak-first AI chat application with a FastAPI backen
 
    `uvicorn app:app --reload`
 
-6. Open http://127.0.0.1:8000
+6. Open http://127.0.0.1:8000 and create an account.
 
 ## Configuration
 
 - `OPENAI_API_KEY` — required secret. Keep it in `.env` or deployment secrets. Never commit it.
 - `OPENAI_MODEL` — optional model name; defaults to `gpt-4.1-mini`.
+- `NEBULA_DB_PATH` — optional SQLite database path; defaults to `nebula.db` in the project directory.
+- `COOKIE_SECURE` — set to `true` when deployed behind HTTPS. Keep false only for local HTTP development.
 
 ## API
 
-- `GET /api/health` — service status and whether an API key is configured (does not reveal the key).
-- `POST /api/chat` — accepts a list of user/assistant messages and returns `{"reply":"..." }`.
+- `GET /api/health` — service status and whether an API key is configured.
+- `POST /api/register` — create an account and sign in.
+- `POST /api/login` — sign in.
+- `GET /api/me` — get the current account.
+- `POST /api/logout` — revoke the current session.
+- `POST /api/chat` — authenticated AI chat.
 
 ## Docker
 
 `docker build -t nebula-ai .`
 
-`docker run --env-file .env -p 8000:8000 nebula-ai`
+`docker run --env-file .env -p 8000:8000 -v nebula-data:/app/data nebula-ai`
 
-## Current scope
+For persistent Docker data, set `NEBULA_DB_PATH=/app/data/nebula.db` in the environment and mount a persistent volume at `/app/data`.
 
-This is the first working application foundation. It does not yet include user accounts, persistent server-side chat history, billing, or a production database. Add authentication and rate limiting before exposing it publicly.
+## Important production work still required
+
+This is an initial account system, not a fully production-hardened identity service. Before public launch, add HTTPS, secure cookie configuration, login/registration rate limiting, email verification, password reset, CSRF protections appropriate to the deployment, backups, and monitoring. Chat history is currently held in the browser session and is not stored as a server-side account history.
