@@ -96,7 +96,7 @@ export default function App() {
   }
 
   function unlockParent() {
-    if (!/^\\d{4,6}$/.test(pinInput)) { setPinError('Zadaj 4 až 6 číslic.'); return; }
+    if (!/^\d{4,6}$/.test(pinInput)) { setPinError('Zadaj 4 až 6 číslic.'); return; }
     if (parentPin && pinInput !== parentPin) { setPinError('Nesprávny PIN.'); setPinInput(''); return; }
     if (!parentPin) { setParentPin(pinInput); AsyncStorage.setItem(PARENT_PIN_KEY, pinInput).catch(() => {}); }
     setParentUnlocked(true); setPinInput(''); setPinError('');
@@ -118,7 +118,16 @@ export default function App() {
           <Pressable onPress={() => { setSettings(!settings); setParentUnlocked(false); setPinInput(''); setPinError(''); }} style={s.settings}><Text style={s.settingsText}>⚙</Text></Pressable>
         </View>
         <View style={s.status}><View style={[s.dot, status.includes('PRIPOJENÁ') ? s.online : s.offline]} /><Text style={s.statusText}>{status}</Text></View>
-        {settings ? (
+        {settings && !parentUnlocked ? (
+          <View style={s.settingsPanel}>
+            <Text style={s.panelTitle}>RODIČOVSKÁ ZÓNA 🔒</Text>
+            <Text style={s.hint}>{parentPin ? 'Zadaj rodičovský PIN.' : 'Vytvor rodičovský PIN (4 až 6 číslic).'}</Text>
+            <TextInput value={pinInput} onChangeText={v => { setPinInput(v.replace(/\D/g, '').slice(0, 6)); setPinError(''); }} keyboardType="number-pad" secureTextEntry style={s.field} placeholder="Rodičovský PIN" placeholderTextColor="#668397" />
+            {!!pinError && <Text style={s.error}>{pinError}</Text>}
+            <Pressable style={s.saveButton} onPress={unlockParent}><Text style={s.sendText}>{parentPin ? 'ODOMKNÚŤ' : 'NASTAVIŤ PIN'}</Text></Pressable>
+            <Text style={s.hint}>Základná ochrana nastavení; nenahrádza rodičovské obmedzenia telefónu.</Text>
+          </View>
+        ) : settings ? (
           <View style={s.settingsPanel}>
             <Text style={s.panelTitle}>RODIČOVSKÉ NASTAVENIA</Text>
             <Text style={s.hint}>Prístup rodiča je odomknutý.</Text>
