@@ -2,11 +2,19 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, Pressable, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
+import * as Speech from 'expo-speech';
 
 type Message = { role: 'user' | 'assistant'; content: string };
 const HISTORY_KEY = 'teo.ai.history';
 const SERVER_KEY = 'teo.ai.ollamaUrl';
 const MODEL_KEY = 'teo.ai.model';
+
+function speechLanguage(text: string): 'sk-SK' | 'en-IE' {
+  const lower = text.toLowerCase();
+  const slovakMarks = /[áäčďéíĺľňóôŕšťúýž]/i.test(text);
+  const slovakWords = /\\b(ahoj|ďakujem|prosím|ako|čo|prečo|zvierat|rozprávk|dobrý|dobré|som|mám|chcem|neviem|áno|nie)\\b/i.test(lower);
+  return slovakMarks || slovakWords ? 'sk-SK' : 'en-IE';
+}
 
 export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -16,6 +24,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [settings, setSettings] = useState(false);
   const [status, setStatus] = useState('LOKÁLNA AI NEPRIPOJENÁ');
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
 
   useEffect(() => {
     (async () => {
@@ -33,6 +42,11 @@ export default function App() {
   async function save(next: Message[]) {
     setMessages(next);
     try { await AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(next.slice(-60))); } catch {}
+  }
+
+  function speak(text: string) {
+    Speech.stop();
+    Speech.speak(text, { language: speechLanguage(text), rate: 0.88, pitch: 1.04 });
   }
 
   async function send() {
@@ -64,6 +78,7 @@ export default function App() {
       const answer = data?.message?.content;
       if (typeof answer !== 'string' || !answer.trim()) throw new Error('Model nevrátil odpoveď.');
       await save([...next, { role: 'assistant', content: answer.trim() }]);
+      if (voiceEnabled) speak(answer.trim());
       setStatus('LOKÁLNA AI PRIPOJENÁ');
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
@@ -91,11 +106,12 @@ export default function App() {
         {settings ? (
           <View style={s.settingsPanel}>
             <Text style={s.panelTitle}>LOKÁLNA AI – OLLAMA</Text>
+            <Pressable style={s.voiceToggle} onPress={() => { const next = !voiceEnabled; setVoiceEnabled(next); if (!next) Speech.stop(); }}><Text style={s.hint}>HLASOVÉ ODPOVEDE: {voiceEnabled ? 'ZAPNUTÉ 🔊' : 'VYPNUTÉ'}</Text></Pressable>
             <Text style={s.hint}>Zadaj IP adresu počítača v rovnakej Wi-Fi sieti, napr. http://192.168.1.10:11434</Text>
             <TextInput value={url} onChangeText={setUrl} autoCapitalize="none" style={s.field} placeholder="http://192.168.1.10:11434" placeholderTextColor="#668397" />
             <TextInput value={model} onChangeText={setModel} autoCapitalize="none" style={s.field} placeholder="Názov modelu" placeholderTextColor="#668397" />
             <Pressable style={s.saveButton} onPress={saveSettings}><Text style={s.sendText}>ULOŽIŤ</Text></Pressable>
-            <Text style={s.hint}>TEO zatiaľ používa AI na počítači v rovnakej Wi‑Fi sieti. Pri štvorročnom dieťati používaj aplikáciu iba pod dohľadom rodiča. Hlas, avatar a offline AI ešte nie sú integrované.</Text>
+            <Text style={s.hint}>TEO zatiaľ používa AI na počítači v rovnakej Wi‑Fi sieti. Pri štvorročnom dieťati používaj aplikáciu iba pod dohľadom rodiča. Hlas používa systémový slovenský alebo anglický hlas zariadenia. Presná kópia hlasu dieťaťa sa nevytvára. Mikrofonický vstup a offline AI ešte nie sú integrované.</Text>
           </View>
         ) : (
           <>
@@ -106,7 +122,7 @@ export default function App() {
             </View>
             <ScrollView style={s.chat} contentContainerStyle={s.chatContent}>
               {messages.length === 0 && <View style={s.bubble}><Text style={s.role}>TEO</Text><Text style={s.message}>Ahoj Teo! 👋 I can chat in English or Slovak. Čo si dnes zahráme?</Text></View>}
-              {messages.map((m, i) => <View key={i} style={[s.bubble, m.role === 'user' ? s.userBubble : null]}><Text style={s.role}>{m.role === 'user' ? 'VY' : 'TEO'}</Text><Text style={s.message}>{m.content}</Text></View>)}
+              {messages.map((m, i) => <View key={i} style={[s.bubble, m.role === 'user' ? s.userBubble : null]}><Text style={s.role}>{m.role === 'user' ? 'VY' : 'TEO'}</Text><Text style={s.message}>{m.content}</Text>{m.role === 'assistant' && <Pressable onPress={() => speak(m.content)} style={s.replay}><Text style={s.replayText}>🔊 VYPOČUŤ ZNOVA</Text></Pressable>}</View>)}
               {busy && <ActivityIndicator color="#66eaff" />}
             </ScrollView>
             <View style={s.composer}>
@@ -115,7 +131,7 @@ export default function App() {
             </View>
           </>
         )}
-        <Text style={s.footer}>LOKÁLNE ULOŽENÁ HISTÓRIA • BEZ GOOGLE</Text>
+        <View style={s.footerRow}><Pressable onPress={() => Speech.stop()}><Text style={s.footerAction}>■ ZASTAVIŤ HLAS</Text></Pressable><Text style={s.footer}>HISTÓRIA V ZARIADENÍ • BEZ GOOGLE</Text></View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -133,5 +149,5 @@ const s = StyleSheet.create({
   chat: { flex: 1, marginTop: 8 }, chatContent: { gap: 12, paddingBottom: 18 }, bubble: { backgroundColor: '#0a1c2b', borderLeftWidth: 2, borderLeftColor: '#2caec0', borderRadius: 8, padding: 12 }, userBubble: { borderLeftWidth: 0, borderRightWidth: 2, borderRightColor: '#54c9ad' }, role: { color: '#70e4f2', fontSize: 9, letterSpacing: 1.5, marginBottom: 5 }, message: { color: '#d2e3ed', fontSize: 13, lineHeight: 20 },
   composer: { flexDirection: 'row', alignItems: 'center', gap: 9, borderTopWidth: 1, borderTopColor: '#18364b', paddingTop: 12 }, input: { flex: 1, minHeight: 46, maxHeight: 110, backgroundColor: '#091a29', borderColor: '#1b3d53', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: '#eafaff', fontSize: 13 }, send: { width: 44, height: 44, borderRadius: 10, backgroundColor: '#38c9dc', alignItems: 'center', justifyContent: 'center' }, disabled: { opacity: .4 }, sendText: { color: '#03111b', fontSize: 20, fontWeight: '700' },
   settingsPanel: { backgroundColor: '#091a29', borderWidth: 1, borderColor: '#1b3d53', borderRadius: 14, padding: 16, gap: 12, marginTop: 20 }, panelTitle: { color: '#73e8f5', letterSpacing: 2, fontSize: 12 }, hint: { color: '#8ba6b7', fontSize: 11, lineHeight: 17 }, field: { borderWidth: 1, borderColor: '#1b3d53', backgroundColor: '#050f1a', borderRadius: 9, padding: 12, color: '#eafaff', fontSize: 13 }, saveButton: { backgroundColor: '#38c9dc', borderRadius: 9, padding: 13, alignItems: 'center' },
-  footer: { color: '#58778d', fontSize: 8, letterSpacing: 1, textAlign: 'center', paddingVertical: 14 }
+  footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14 }, footer: { color: '#58778d', fontSize: 8, letterSpacing: 1, textAlign: 'center' }, footerAction: { color: '#79e9f5', fontSize: 9, letterSpacing: 1 }, replay: { alignSelf: 'flex-start', marginTop: 10, paddingVertical: 5, paddingHorizontal: 8, borderRadius: 7, backgroundColor: '#123246' }, replayText: { color: '#8deefa', fontSize: 10, letterSpacing: 1 }, voiceToggle: { paddingVertical: 4 }
 });
