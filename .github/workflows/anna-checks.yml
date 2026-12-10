@@ -1,0 +1,42 @@
+name: ANNA branch checks
+
+on:
+  push:
+    branches: [anna-ai-assistant]
+    paths:
+      - 'app.py'
+      - 'static/anna.html'
+      - 'requirements.txt'
+      - '.github/workflows/anna-checks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  anna-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Compile Python
+        run: python -m compileall -q app.py
+      - name: Check ANNA page and API route
+        run: |
+          python - <<'PY'
+          from fastapi.testclient import TestClient
+          from app import app
+          client = TestClient(app)
+          page = client.get('/anna')
+          assert page.status_code == 200
+          assert 'ANNA' in page.text
+          assert client.get('/api/health').status_code == 200
+          protected = client.post('/api/anna/chat', json={'messages':[{'role':'user','content':'test'}]})
+          assert protected.status_code == 401, protected.text
+          print('ANNA page, health endpoint and chat authentication checks passed.')
+          PY
