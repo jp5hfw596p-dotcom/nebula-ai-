@@ -113,8 +113,8 @@ export default function App() {
       <StatusBar style="light" />
       <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.header}>
-          <View style={s.brand}><Text style={s.brandA}>A</Text></View>
-          <View style={s.headText}><Text style={s.title}>TEO</Text><Text style={s.sub}>KAMARÁT NA HRY A ROZPRÁVKY</Text></View>
+          <View style={s.brand}><Text style={s.brandA}>🤖</Text></View>
+          <View style={s.headText}><Text style={s.title}>TEO</Text><Text style={s.sub}>TVOJ KAMARÁT NA HRY A ROZPRÁVKY</Text></View>
           <Pressable onPress={() => { setSettings(!settings); setParentUnlocked(false); setPinInput(''); setPinError(''); }} style={s.settings}><Text style={s.settingsText}>⚙</Text></Pressable>
         </View>
         <View style={s.status}><View style={[s.dot, status.includes('PRIPOJENÁ') ? s.online : s.offline]} /><Text style={s.statusText}>{status}</Text></View>
@@ -143,8 +143,8 @@ export default function App() {
         ) : (
           <>
             <View style={s.hero}>
-              <View style={s.orbit}><View style={s.core}><Text style={s.coreA}>A</Text></View></View>
-              <Text style={s.heroTitle}>SOM TEO</Text>
+              <View style={s.orbit}><View style={s.core}><Text style={s.coreA}>🤖</Text></View></View>
+              <Text style={s.heroTitle}>AHOJ, SOM TEO!</Text>
               <Text style={s.heroSub}>PRIPRAVENÝ NA DOBRODRUŽSTVO</Text>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.ideas} contentContainerStyle={s.ideaRow}>
@@ -171,10 +171,10 @@ const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#050b14' }, flex: { flex: 1, paddingHorizontal: 18 },
   header: { flexDirection: 'row', alignItems: 'center', paddingTop: 12, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: '#18364b' },
   brand: { width: 44, height: 44, borderRadius: 13, borderWidth: 1, borderColor: '#47dff1', alignItems: 'center', justifyContent: 'center', shadowColor: '#2bdcf7', shadowOpacity: .4, shadowRadius: 12 },
-  brandA: { color: '#b7f8ff', fontSize: 28, fontWeight: '300' }, headText: { marginLeft: 12, flex: 1 }, title: { color: '#eafaff', fontSize: 19, letterSpacing: 4, fontWeight: '700' }, sub: { color: '#7193a8', fontSize: 9, letterSpacing: 2 },
+  brandA: { color: '#b7f8ff', fontSize: 25 }, headText: { marginLeft: 12, flex: 1 }, title: { color: '#eafaff', fontSize: 19, letterSpacing: 4, fontWeight: '700' }, sub: { color: '#7193a8', fontSize: 9, letterSpacing: 2 },
   settings: { padding: 10 }, settingsText: { color: '#79e9f5', fontSize: 23 }, status: { flexDirection: 'row', alignItems: 'center', paddingVertical: 13, gap: 8 },
   dot: { width: 7, height: 7, borderRadius: 8 }, online: { backgroundColor: '#48e4c2' }, offline: { backgroundColor: '#d59b57' }, statusText: { color: '#8aa8bb', fontSize: 9, letterSpacing: 1.4 },
-  hero: { alignItems: 'center', paddingVertical: 22 }, orbit: { width: 116, height: 116, borderRadius: 70, borderWidth: 1, borderColor: '#2d9eb8', alignItems: 'center', justifyContent: 'center', backgroundColor: '#0b2030', shadowColor: '#27d8f4', shadowOpacity: .3, shadowRadius: 25 }, core: { width: 88, height: 88, borderRadius: 50, borderWidth: 1, borderColor: '#66eaff', alignItems: 'center', justifyContent: 'center' }, coreA: { color: '#b9f8ff', fontSize: 58, fontWeight: '200', textShadowColor: '#30d8f2', textShadowRadius: 16 },
+  hero: { alignItems: 'center', paddingVertical: 22 }, orbit: { width: 116, height: 116, borderRadius: 70, borderWidth: 1, borderColor: '#2d9eb8', alignItems: 'center', justifyContent: 'center', backgroundColor: '#0b2030', shadowColor: '#27d8f4', shadowOpacity: .3, shadowRadius: 25 }, core: { width: 88, height: 88, borderRadius: 50, borderWidth: 1, borderColor: '#66eaff', alignItems: 'center', justifyContent: 'center' }, coreA: { color: '#b9f8ff', fontSize: 54, textShadowColor: '#30d8f2', textShadowRadius: 16 },
   heroTitle: { color: '#6ce8f7', fontSize: 10, letterSpacing: 4, marginTop: 14 }, heroSub: { color: '#6d8799', fontSize: 9, letterSpacing: 2, marginTop: 5 },
   ideas: { maxHeight: 66, flexGrow: 0, marginTop: 3, marginBottom: 8 }, ideaRow: { gap: 8, alignItems: 'center' }, idea: { minWidth: 76, backgroundColor: '#0a1c2b', borderWidth: 1, borderColor: '#24536a', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10, alignItems: 'center' }, ideaEmoji: { fontSize: 19 }, ideaText: { color: '#b8e9f0', fontSize: 10, marginTop: 3 },
   chat: { flex: 1, marginTop: 8 }, chatContent: { gap: 12, paddingBottom: 18 }, bubble: { backgroundColor: '#0a1c2b', borderLeftWidth: 2, borderLeftColor: '#2caec0', borderRadius: 8, padding: 12 }, userBubble: { borderLeftWidth: 0, borderRightWidth: 2, borderRightColor: '#54c9ad' }, role: { color: '#70e4f2', fontSize: 9, letterSpacing: 1.5, marginBottom: 5 }, message: { color: '#d2e3ed', fontSize: 13, lineHeight: 20 },
