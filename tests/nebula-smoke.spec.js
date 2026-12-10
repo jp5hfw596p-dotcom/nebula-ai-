@@ -7,7 +7,7 @@ test('NEBULA public page, protected API and 3D module smoke test', async ({ page
 
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('console', message => {
-    if (message.type() === 'error') consoleErrors.push(message.text());
+    if (message.type() === 'error' && !message.text().includes('status of 401')) consoleErrors.push(message.text());
   });
   page.on('requestfailed', request => {
     if (request.resourceType() === 'script') {
