@@ -1,9 +1,15 @@
+import hashlib
+import hmac
 import os
+import re
+import secrets
+import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from openai import OpenAI
@@ -11,8 +17,88 @@ from pydantic import BaseModel, Field
 
 load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent
-app = FastAPI(title="NEBULA AI", version="0.1.0")
+DB_PATH = Path(os.getenv("NEBULA_DB_PATH", str(BASE_DIR / "nebula.db")))
+SESSION_DAYS = 14
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+PBKDF2_ROUNDS = 310_000
+
+app = FastAPI(title="NEBULA AI", version="0.2.0")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+
+
+def db():
+    connection = sqlite3.connect(DB_PATH)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def init_db():
+    with db() as con:
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password_hash TEXT NOT NULL,
+                salt TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                expires_at TEXT NOT NULL
+            )
+        """)
+        con.execute("CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at)")
+
+
+@app.on_event("startup")
+def startup():
+    init_db()
+
+
+def hash_password(password: str, salt: bytes) -> str:
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ROUNDS).hex()
+
+
+def token_digest(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def issue_session(response: Response, user_id: int):
+    token = secrets.token_urlsafe(32)
+    expires = datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)
+    with db() as con:
+        con.execute(
+            "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)",
+            (token_digest(token), user_id, expires.isoformat()),
+        )
+        con.execute("DELETE FROM sessions WHERE expires_at < ?", (datetime.now(timezone.utc).isoformat(),))
+    response.set_cookie(
+        "nebula_session", token, httponly=True, secure=COOKIE_SECURE,
+        samesite="lax", max_age=SESSION_DAYS * 86400, path="/"
+    )
+
+
+def current_user(request: Request):
+    token = request.cookies.get("nebula_session")
+    if not token:
+        raise HTTPException(status_code=401, detail="Prihlás sa do NEBULA AI.")
+    with db() as con:
+        row = con.execute("""
+            SELECT users.id, users.email FROM sessions
+            JOIN users ON users.id = sessions.user_id
+            WHERE sessions.token_hash = ? AND sessions.expires_at > ?
+        """, (token_digest(token), datetime.now(timezone.utc).isoformat())).fetchone()
+    if not row:
+        raise HTTPException(status_code=401, detail="Relácia vypršala. Prihlás sa znova.")
+    return {"id": row["id"], "email": row["email"]}
+
+
+class Credentials(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(min_length=10, max_length=128)
 
 
 class Message(BaseModel):
@@ -34,8 +120,59 @@ def health():
     return {"status": "ok", "name": "NEBULA AI", "configured": bool(os.getenv("OPENAI_API_KEY"))}
 
 
+@app.post("/api/register")
+def register(data: Credentials, response: Response):
+    email = data.email.strip().lower()
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        raise HTTPException(status_code=400, detail="Zadaj platnú e-mailovú adresu.")
+    salt = secrets.token_bytes(16)
+    password_hash = hash_password(data.password, salt)
+    try:
+        with db() as con:
+            cursor = con.execute(
+                "INSERT INTO users(email,password_hash,salt,created_at) VALUES(?,?,?,?)",
+                (email, password_hash, salt.hex(), datetime.now(timezone.utc).isoformat()),
+            )
+            user_id = cursor.lastrowid
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail="Účet s týmto e-mailom už existuje.")
+    issue_session(response, user_id)
+    return {"user": {"email": email}}
+
+
+@app.post("/api/login")
+def login(data: Credentials, response: Response):
+    email = data.email.strip().lower()
+    with db() as con:
+        row = con.execute("SELECT id,email,password_hash,salt FROM users WHERE email = ?", (email,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=401, detail="Nesprávny e-mail alebo heslo.")
+    expected = hash_password(data.password, bytes.fromhex(row["salt"]))
+    if not hmac.compare_digest(expected, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Nesprávny e-mail alebo heslo.")
+    issue_session(response, row["id"])
+    return {"user": {"email": row["email"]}}
+
+
+@app.get("/api/me")
+def me(request: Request):
+    user = current_user(request)
+    return {"user": {"email": user["email"]}}
+
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response):
+    token = request.cookies.get("nebula_session")
+    if token:
+        with db() as con:
+            con.execute("DELETE FROM sessions WHERE token_hash = ?", (token_digest(token),))
+    response.delete_cookie("nebula_session", path="/", httponly=True, secure=COOKIE_SECURE, samesite="lax")
+    return {"ok": True}
+
+
 @app.post("/api/chat")
-def chat(request: ChatRequest):
+def chat(request: ChatRequest, http_request: Request):
+    current_user(http_request)
     api_key = os.getenv("OPENAI_API_KEY")
     if not api_key:
         raise HTTPException(status_code=503, detail="AI nie je nakonfigurovaná. Nastav OPENAI_API_KEY v súbore .env.")
@@ -55,6 +192,5 @@ def chat(request: ChatRequest):
         answer = response.choices[0].message.content
         return {"reply": answer or "Nepodarilo sa vytvoriť odpoveď."}
     except Exception as exc:
-        # Do not expose credentials or internal tracebacks to the browser.
         print(f"NEBULA AI request failed: {type(exc).__name__}: {exc}")
         raise HTTPException(status_code=502, detail="AI služba momentálne neodpovedá. Skontroluj API kľúč a pripojenie.") from exc
