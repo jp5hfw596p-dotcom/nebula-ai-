@@ -7,8 +7,9 @@ const messages = document.querySelector('#messages');
 const runtimeStatus = document.querySelector('#runtime-status');
 const modelStatus = document.querySelector('#model-status');
 let selectedModel = '';
+let conversation = [];
 
-function addMessage(role, content) {
+function addMessage(role, content, persist = true) {
   const item = document.createElement('div');
   item.className = `message ${role === 'VY' ? 'user-message' : 'anna-message'}`;
   const label = document.createElement('b');
@@ -18,13 +19,39 @@ function addMessage(role, content) {
   item.append(label, text);
   messages.append(item);
   messages.scrollTop = messages.scrollHeight;
+
+  if (persist && (role === 'VY' || role === 'ANNA')) {
+    conversation.push({ role: role === 'VY' ? 'user' : 'assistant', content });
+    conversation = conversation.slice(-60);
+    persistHistory();
+  }
   return item;
+}
+
+async function persistHistory() {
+  try {
+    await invoke('save_history', { messages: conversation });
+  } catch (error) {
+    console.error('ANNA: uloženie histórie zlyhalo', error);
+  }
+}
+
+async function restoreHistory() {
+  try {
+    conversation = await invoke('load_history');
+    for (const message of conversation) {
+      addMessage(message.role === 'user' ? 'VY' : 'ANNA', message.content, false);
+    }
+    if (conversation.length) addMessage('ANNA', 'Predchádzajúca konverzácia bola obnovená z tohto počítača.', false);
+  } catch (error) {
+    addMessage('ANNA', `Históriu sa nepodarilo načítať: ${String(error)}`, false);
+  }
 }
 
 async function refreshLocalAi() {
   try {
     const status = await invoke('local_ai_status');
-    runtimeStatus.innerHTML = '';
+    runtimeStatus.replaceChildren();
     const dot = document.createElement('i');
     runtimeStatus.append(dot, document.createTextNode(status.available ? ' LOKÁLNE AI PRIPOJENÉ' : ' LOKÁLNE AI OFFLINE'));
     modelStatus.textContent = status.models.length
@@ -55,10 +82,17 @@ form.addEventListener('submit', async (event) => {
   addMessage('VY', value);
   input.value = '';
   input.disabled = true;
-  const waiting = addMessage('ANNA', 'Premýšľam lokálne…');
+  const waiting = addMessage('ANNA', 'Premýšľam lokálne…', false);
   try {
-    const answer = await invoke('chat_local', { model: selectedModel, prompt: value });
+    const answer = await invoke('chat_local', {
+      model: selectedModel,
+      prompt: value,
+      history: conversation.slice(0, -1).slice(-20)
+    });
     waiting.querySelector('p').textContent = answer;
+    conversation.push({ role: 'assistant', content: answer });
+    conversation = conversation.slice(-60);
+    await persistHistory();
   } catch (error) {
     waiting.querySelector('p').textContent = String(error);
   } finally {
@@ -68,7 +102,8 @@ form.addEventListener('submit', async (event) => {
 });
 
 document.querySelector('#settings-button').addEventListener('click', () => {
-  addMessage('ANNA', 'V tejto verzii sa používa prvý dostupný lokálny model. Výber modelu a podrobné nastavenia doplníme neskôr.');
+  addMessage('ANNA', 'Konverzácia sa ukladá lokálne v dátovom priečinku aplikácie. Cloudová synchronizácia nie je zapnutá.');
 });
 
-refreshLocalAi();
+await restoreHistory();
+await refreshLocalAi();
