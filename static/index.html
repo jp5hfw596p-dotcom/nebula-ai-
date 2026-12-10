@@ -96,6 +96,8 @@ if ('serviceWorker' in navigator) { window.addEventListener('load', () => naviga
 (async()=>{try{const r=await fetch('/api/me');if(r.ok){const d=await r.json();showChat(d.user.email);checkHealth();return;}}catch{}showAuth();checkHealth();checkRegistration();})();
 </script>
 <script type="module">
+let started=false;
+async function startNebula3D(){if(started||document.getElementById("chatView")?.hidden)return;started=true;
 try {
  const THREE = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js");
  const host=document.getElementById("holo3d"), stage=host?.closest(".holo-stage");
@@ -103,7 +105,7 @@ try {
   const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(32,1,.1,100);
   camera.position.set(0,1.35,5.2);camera.lookAt(0,1.18,0);
   const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:"low-power"});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setClearColor(0,0);host.appendChild(renderer.domElement);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,window.matchMedia("(max-width: 700px)").matches?1:1.25));renderer.setClearColor(0,0);host.appendChild(renderer.domElement);
   scene.add(new THREE.HemisphereLight(0xb9ffff,0x15255d,2));
   const key=new THREE.PointLight(0x66eaff,3.2,8);key.position.set(-2,3,3);scene.add(key);
   const rim=new THREE.PointLight(0x8870ff,2.6,8);rim.position.set(2,1,-1);scene.add(rim);
@@ -126,17 +128,23 @@ try {
   const mouth=add(new THREE.SphereGeometry(1,24,16),new THREE.MeshBasicMaterial({color:0x07172e}),0,1.315,.648,.105,.018,.025);
   const upper=ball(lip,0,1.337,.67,.12,.018,.025),lower=ball(lip,0,1.296,.67,.105,.014,.022);
   const ring=add(new THREE.TorusGeometry(.45,.012,8,64,Math.PI),new THREE.MeshBasicMaterial({color:0x78edff,transparent:true,opacity:.58}),0,.45,.37);ring.rotation.z=Math.PI;
-  const count=70,positions=new Float32Array(count*3);
+  const count=window.matchMedia("(max-width: 700px)").matches?24:48,positions=new Float32Array(count*3);
   for(let i=0;i<count;i++){const a=Math.random()*Math.PI*2,r=.75+Math.random()*.55;positions[i*3]=Math.cos(a)*r;positions[i*3+1]=.9+Math.random()*1.8;positions[i*3+2]=(Math.random()-.5)*.8;}
   const pg=new THREE.BufferGeometry();pg.setAttribute("position",new THREE.BufferAttribute(positions,3));
   const particles=new THREE.Points(pg,new THREE.PointsMaterial({color:0x8cf5ff,size:.025,transparent:true,opacity:.8}));scene.add(particles);
   let state="idle",blinkAt=0,blinkEnd=0;window.nebula3d={setState(v){state=v||"idle";}};
   function resize(){const w=Math.max(host.clientWidth,1),h=Math.max(host.clientHeight,1);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
   new ResizeObserver(resize).observe(host);resize();const clock=new THREE.Clock();
-  function frame(){requestAnimationFrame(frame);const t=clock.getElapsedTime();woman.position.y=Math.sin(t*1.1)*.035;woman.rotation.y=Math.sin(t*.55)*.055+(state==="listening"?.035:0);woman.rotation.x=Math.sin(t*.7)*.018;
+  let lastFrame=0,raf=0;
+  function frame(now=0){if(document.hidden||document.getElementById("chatView")?.hidden){raf=0;return;}if(now-lastFrame<33){raf=requestAnimationFrame(frame);return;}lastFrame=now;const t=clock.getElapsedTime();woman.position.y=Math.sin(t*1.1)*.035;woman.rotation.y=Math.sin(t*.55)*.055+(state==="listening"?.035:0);woman.rotation.x=Math.sin(t*.7)*.018;
    const talking=state==="speaking";mouth.scale.y=talking?.018+Math.abs(Math.sin(t*13))*.105:.018;lower.position.y=1.296-(mouth.scale.y-.018)*.16;upper.position.y=1.337+(mouth.scale.y-.018)*.08;
-   if(t-blinkAt>3.1+Math.sin(t*.3)*1.1){blinkAt=t;blinkEnd=t+.14;}const blink=t<blinkEnd?.12:1;eyes.forEach(e=>e.scale.y=.008*blink);particles.rotation.y=t*.08;renderer.render(scene,camera);}
-  frame();stage.classList.add("has-3d");
+   if(t-blinkAt>3.1+Math.sin(t*.3)*1.1){blinkAt=t;blinkEnd=t+.14;}const blink=t<blinkEnd?.12:1;eyes.forEach(e=>e.scale.y=.008*blink);particles.rotation.y=t*.08;renderer.render(scene,camera);raf=requestAnimationFrame(frame);}
+  stage.classList.add("has-3d");raf=requestAnimationFrame(frame);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){if(raf)cancelAnimationFrame(raf);raf=0;}else if(!raf&&!document.getElementById("chatView")?.hidden){lastFrame=0;raf=requestAnimationFrame(frame);}});
  }
 }catch(e){console.warn("3D hologram fallback active",e);}
+}
+const chatRoot=document.getElementById("chatView");
+new MutationObserver(()=>{if(!chatRoot.hidden)startNebula3D();}).observe(chatRoot,{attributes:true,attributeFilter:["hidden"]});
+if(!chatRoot.hidden)startNebula3D();
 </script></body></html>
