@@ -12,7 +12,7 @@ const MODEL_KEY = 'teo.ai.model';
 function speechLanguage(text: string): 'sk-SK' | 'en-IE' {
   const lower = text.toLowerCase();
   const slovakMarks = /[áäčďéíĺľňóôŕšťúýž]/i.test(text);
-  const slovakWords = /\\b(ahoj|ďakujem|prosím|ako|čo|prečo|zvierat|rozprávk|dobrý|dobré|som|mám|chcem|neviem|áno|nie)\\b/i.test(lower);
+  const slovakWords = /\b(ahoj|ďakujem|prosím|ako|čo|prečo|zvierat|rozprávk|dobrý|dobré|som|mám|chcem|neviem|áno|nie)\b/i.test(lower);
   return slovakMarks || slovakWords ? 'sk-SK' : 'en-IE';
 }
 
@@ -43,6 +43,8 @@ export default function App() {
     setMessages(next);
     try { await AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(next.slice(-60))); } catch {}
   }
+
+  function startIdea(text: string) { setDraft(text); }
 
   function speak(text: string) {
     Speech.stop();
@@ -120,6 +122,9 @@ export default function App() {
               <Text style={s.heroTitle}>SOM TEO</Text>
               <Text style={s.heroSub}>PRIPRAVENÝ NA DOBRODRUŽSTVO</Text>
             </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.ideas} contentContainerStyle={s.ideaRow}>
+              {[['📖','Rozprávka','Tell me a short story'],['🦖','Dinosaury','Tell me about dinosaurs'],['🐾','Zvieratá','Povedz mi niečo o zvieratách'],['🚀','Vesmír','Tell me about space'],['🎲','Hra','Zahrajme sa hádanky']].map(([emoji,label,prompt]) => <Pressable key={label} onPress={() => startIdea(prompt)} style={s.idea}><Text style={s.ideaEmoji}>{emoji}</Text><Text style={s.ideaText}>{label}</Text></Pressable>)}
+            </ScrollView>
             <ScrollView style={s.chat} contentContainerStyle={s.chatContent}>
               {messages.length === 0 && <View style={s.bubble}><Text style={s.role}>TEO</Text><Text style={s.message}>Ahoj Teo! 👋 I can chat in English or Slovak. Čo si dnes zahráme?</Text></View>}
               {messages.map((m, i) => <View key={i} style={[s.bubble, m.role === 'user' ? s.userBubble : null]}><Text style={s.role}>{m.role === 'user' ? 'VY' : 'TEO'}</Text><Text style={s.message}>{m.content}</Text>{m.role === 'assistant' && <Pressable onPress={() => speak(m.content)} style={s.replay}><Text style={s.replayText}>🔊 VYPOČUŤ ZNOVA</Text></Pressable>}</View>)}
@@ -146,6 +151,7 @@ const s = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: 8 }, online: { backgroundColor: '#48e4c2' }, offline: { backgroundColor: '#d59b57' }, statusText: { color: '#8aa8bb', fontSize: 9, letterSpacing: 1.4 },
   hero: { alignItems: 'center', paddingVertical: 22 }, orbit: { width: 116, height: 116, borderRadius: 70, borderWidth: 1, borderColor: '#2d9eb8', alignItems: 'center', justifyContent: 'center', backgroundColor: '#0b2030', shadowColor: '#27d8f4', shadowOpacity: .3, shadowRadius: 25 }, core: { width: 88, height: 88, borderRadius: 50, borderWidth: 1, borderColor: '#66eaff', alignItems: 'center', justifyContent: 'center' }, coreA: { color: '#b9f8ff', fontSize: 58, fontWeight: '200', textShadowColor: '#30d8f2', textShadowRadius: 16 },
   heroTitle: { color: '#6ce8f7', fontSize: 10, letterSpacing: 4, marginTop: 14 }, heroSub: { color: '#6d8799', fontSize: 9, letterSpacing: 2, marginTop: 5 },
+  ideas: { maxHeight: 66, flexGrow: 0, marginTop: 3, marginBottom: 8 }, ideaRow: { gap: 8, alignItems: 'center' }, idea: { minWidth: 76, backgroundColor: '#0a1c2b', borderWidth: 1, borderColor: '#24536a', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10, alignItems: 'center' }, ideaEmoji: { fontSize: 19 }, ideaText: { color: '#b8e9f0', fontSize: 10, marginTop: 3 },
   chat: { flex: 1, marginTop: 8 }, chatContent: { gap: 12, paddingBottom: 18 }, bubble: { backgroundColor: '#0a1c2b', borderLeftWidth: 2, borderLeftColor: '#2caec0', borderRadius: 8, padding: 12 }, userBubble: { borderLeftWidth: 0, borderRightWidth: 2, borderRightColor: '#54c9ad' }, role: { color: '#70e4f2', fontSize: 9, letterSpacing: 1.5, marginBottom: 5 }, message: { color: '#d2e3ed', fontSize: 13, lineHeight: 20 },
   composer: { flexDirection: 'row', alignItems: 'center', gap: 9, borderTopWidth: 1, borderTopColor: '#18364b', paddingTop: 12 }, input: { flex: 1, minHeight: 46, maxHeight: 110, backgroundColor: '#091a29', borderColor: '#1b3d53', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: '#eafaff', fontSize: 13 }, send: { width: 44, height: 44, borderRadius: 10, backgroundColor: '#38c9dc', alignItems: 'center', justifyContent: 'center' }, disabled: { opacity: .4 }, sendText: { color: '#03111b', fontSize: 20, fontWeight: '700' },
   settingsPanel: { backgroundColor: '#091a29', borderWidth: 1, borderColor: '#1b3d53', borderRadius: 14, padding: 16, gap: 12, marginTop: 20 }, panelTitle: { color: '#73e8f5', letterSpacing: 2, fontSize: 12 }, hint: { color: '#8ba6b7', fontSize: 11, lineHeight: 17 }, field: { borderWidth: 1, borderColor: '#1b3d53', backgroundColor: '#050f1a', borderRadius: 9, padding: 12, color: '#eafaff', fontSize: 13 }, saveButton: { backgroundColor: '#38c9dc', borderRadius: 9, padding: 13, alignItems: 'center' },
