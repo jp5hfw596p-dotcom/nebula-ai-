@@ -109,9 +109,9 @@ test('Authenticated chat screen and hologram UI (frontend simulation)', async ({
   await expect(page.locator('#messages')).toContainText('Ahoj! Som pripravená pomôcť.');
   await expect(page.locator('#holoCaption')).toContainText('online');
 
-  await page.evaluate(() => window.nebula3d.setState('speaking'));
+  await page.evaluate(() => window.setHoloState('speaking'));
   await expect(page.locator('#holoCaption')).toContainText('rozpráva');
-  await page.evaluate(() => window.nebula3d.setState('listening'));
+  await page.evaluate(() => window.setHoloState('listening'));
   await expect(page.locator('#holoCaption')).toContainText('počúva');
-  await page.evaluate(() => window.nebula3d.setState('idle'));
+  await page.evaluate(() => window.setHoloState('idle'));
 });
