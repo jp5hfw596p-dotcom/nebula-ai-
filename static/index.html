@@ -53,5 +53,6 @@ $('prompt').addEventListener('input',()=>{$('prompt').style.height='auto';$('pro
 $('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit();}});
 async function checkHealth(){try{const r=await fetch('/api/health');const d=await r.json();$('statusDot').style.background=d.configured?'#57d69a':'#e8b65b';$('statusText').textContent=d.configured?'AI pripravená':'Čaká sa na API kľúč';}catch{$('statusText').textContent='Server nie je dostupný';}}
 async function checkRegistration(){try{const r=await fetch('/api/registration-status');const d=await r.json();$('switchRow').hidden=!d.enabled;}catch{$('switchRow').hidden=true;}}
+if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {})); }
 (async()=>{try{const r=await fetch('/api/me');if(r.ok){const d=await r.json();showChat(d.user.email);checkHealth();return;}}catch{}showAuth();checkHealth();checkRegistration();})();
 </script></body></html>
