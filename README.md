@@ -53,11 +53,26 @@ NEBULA AI is a responsive Slovak-first AI chat application with a FastAPI backen
 - `POST /api/logout` — revoke the current session.
 - `POST /api/chat` — authenticated AI chat.
 
+## Railway deployment (private testing)
+
+1. Connect the GitHub repository to a new Railway project and deploy from the included `Dockerfile`.
+2. Add a Railway Volume mounted at `/data` so the SQLite account database survives redeploys.
+3. Set these Railway variables:
+   - `OPENAI_API_KEY` — your OpenAI API key
+   - `OPENAI_MODEL` — `gpt-4.1-mini` (or another model available to your API project)
+   - `NEBULA_SETUP_KEY` — a long random secret, at least 32 characters
+   - `NEBULA_DB_PATH` — `/data/nebula.db`
+   - `COOKIE_SECURE` — `true`
+4. Generate a Railway domain and keep the URL private. Do not share it publicly.
+5. Open the HTTPS address in Safari on iPhone, create the first account using the setup key, then use Share → Add to Home Screen.
+
+The app does not become private merely because the GitHub repository is private. Keep the Railway URL undisclosed and retain the one-account registration lock. Anyone who knows the URL may still see the sign-in page.
+
 ## Docker
 
 `docker build -t nebula-ai .`
 
-`docker run --env-file .env -p 8000:8000 -v nebula-data:/app/data nebula-ai`
+`docker run --env-file .env -e NEBULA_DB_PATH=/data/nebula.db -e COOKIE_SECURE=false -p 8000:8000 -v nebula-data:/data nebula-ai`
 
 For persistent Docker data, set `NEBULA_DB_PATH=/app/data/nebula.db` in the environment and mount a persistent volume at `/app/data`.
 
