@@ -26,6 +26,7 @@ main{width:100%;max-width:820px;margin:0 auto;flex:1;display:flex;flex-direction
 .welcome.compact{margin:0 auto 8px}.welcome.compact h2,.welcome.compact p{display:none}.welcome.compact .holo-stage{min-height:220px;margin-bottom:0}.welcome.compact .holo-woman{transform:scale(.78)}.welcome.compact .holo-aura{width:220px;height:220px}
 .holo-stage{position:relative;display:flex;flex-direction:column;align-items:center;margin:0 auto 22px;min-height:320px;justify-content:center;isolation:isolate}
 .holo-aura{position:absolute;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,#26d8f455 0%,#6e62ff20 42%,transparent 72%);filter:blur(10px);animation:auraPulse 4s ease-in-out infinite;z-index:-1}
+#holo3d{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}#holo3d canvas{display:block;width:100%;height:100%}.holo-stage.has-3d .holo-woman{display:none}
 .holo-grid{position:absolute;bottom:15px;width:280px;height:72px;border-radius:50%;border:1px solid #5deaff66;transform:perspective(120px) rotateX(62deg);background:repeating-linear-gradient(90deg,transparent 0 17px,#54e8ff22 18px 19px),repeating-linear-gradient(0deg,transparent 0 12px,#54e8ff22 13px 14px);box-shadow:0 0 30px #42d9ff55;z-index:-1}
 .holo-woman{position:relative;width:210px;height:260px;filter:drop-shadow(0 0 15px #42dfff99);animation:holoFloat 5s ease-in-out infinite}
 .holo-hair{position:absolute;left:46px;top:8px;width:120px;height:150px;border-radius:58% 58% 42% 42%;background:linear-gradient(110deg,#3b9ebd88,#b5faffaa 45%,#4261bbaa 75%,#1bd8e777);box-shadow:inset 0 0 18px #d5ffff88,0 0 22px #55eaff77}
@@ -62,7 +63,7 @@ main{width:100%;max-width:820px;margin:0 auto;flex:1;display:flex;flex-direction
 <button class="primary" id="authSubmit" type="submit">Prihlásiť sa</button><div class="auth-error" id="authError" role="alert"></div></form>
 <p class="switch" id="switchRow"><span id="switchText">Ešte nemáš účet?</span> <button class="link" id="switchMode" type="button">Vytvoriť účet</button></p></div></section>
 <section id="chatView" hidden>
-<div class="welcome" id="welcome"><div class="holo-stage"><div class="holo-aura"></div><div class="holo-woman" id="holoWoman" aria-label="Holografická AI asistentka"><div class="holo-hair"></div><div class="holo-face"></div><div class="holo-hair-front"></div><div class="holo-neck"></div><div class="holo-shoulders"></div><div class="holo-scan"></div><div class="holo-particles"></div></div><div class="holo-grid"></div></div><div class="holo-caption" id="holoCaption">NEBULA • online</div><h2>Som NEBULA</h2><p>Tvoja osobná hlasová AI asistentka.</p></div>
+<div class="welcome" id="welcome"><div class="holo-stage"><div class="holo-aura"></div><div class="holo-woman" id="holoWoman" aria-label="3D holografická AI asistentka"><div class="holo-hair"></div><div class="holo-face"></div><div class="holo-hair-front"></div><div class="holo-neck"></div><div class="holo-shoulders"></div><div class="holo-scan"></div><div class="holo-particles"></div></div><div id="holo3d" aria-label="Interaktívny 3D avatar NEBULA"></div><div class="holo-grid"></div></div><div class="holo-caption" id="holoCaption">NEBULA • online</div><h2>Som NEBULA</h2><p>Tvoja osobná hlasová AI asistentka.</p></div>
 <div class="voice-controls"><button class="voice-btn active" id="voiceToggle" type="button">🔊 Hlas zapnutý</button><button class="voice-btn" id="micToggle" type="button">🎙️ Hovoriť</button></div>
 <div class="suggestions" id="suggestions"><button class="suggestion" data-prompt="Vysvetli mi zložité veci jednoducho.">✧ Vysvetli mi niečo zložité</button><button class="suggestion" data-prompt="Pomôž mi naplánovať nový projekt.">⌘ Naplánuj nový projekt</button><button class="suggestion" data-prompt="Napíš profesionálny e-mail v slovenčine.">✎ Napíš profesionálny e-mail</button><button class="suggestion" data-prompt="Nauč ma niečo nové krok za krokom.">◎ Nauč ma niečo nové</button></div>
 <section id="messages" aria-live="polite"></section><div class="composer"><form id="chatForm"><textarea id="prompt" rows="1" placeholder="Napíš správu alebo použi mikrofón…" required></textarea><button class="send" id="send" type="submit">Poslať ↗</button></form></div><p class="hint">NEBULA AI môže robiť chyby. Dôležité informácie si over.</p>
@@ -77,7 +78,7 @@ $('switchMode').addEventListener('click',()=>setMode(mode==='login'?'register':'
 $('authForm').addEventListener('submit',async e=>{e.preventDefault();$('authSubmit').disabled=true;$('authError').textContent='';try{const r=await fetch('/api/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value,password:$('password').value,...(mode==='register'?{setup_key:$('setupKey').value}:{})})});const d=await r.json();if(!r.ok)throw new Error(d.detail||'Nastala chyba.');$('password').value='';$('setupKey').value='';messages=[];$('messages').replaceChildren();showChat(d.user.email);checkHealth();}catch(err){$('authError').textContent=err.message;}finally{$('authSubmit').disabled=false;}});
 $('logout').addEventListener('click',async()=>{await fetch('/api/logout',{method:'POST'});messages=[];$('messages').replaceChildren();setMode('login');showAuth();});
 
-function setHoloState(state,label){const h=$('holoWoman');if(h){h.classList.toggle('speaking',state==='speaking');h.classList.toggle('listening',state==='listening');}$('holoCaption').textContent=label||({speaking:'NEBULA • rozpráva',listening:'NEBULA • počúva',thinking:'NEBULA • premýšľa',idle:'NEBULA • online'}[state]||'NEBULA • online');}
+function setHoloState(state,label){const h=$('holoWoman');if(h){h.classList.toggle('speaking',state==='speaking');h.classList.toggle('listening',state==='listening');}window.nebula3d?.setState(state);$('holoCaption').textContent=label||({speaking:'NEBULA • rozpráva',listening:'NEBULA • počúva',thinking:'NEBULA • premýšľa',idle:'NEBULA • online'}[state]||'NEBULA • online');}
 function speakReply(text){if(!voiceEnabled||!('speechSynthesis' in window))return;window.speechSynthesis.cancel();const clean=String(text).replace(/[*_#`]/g,'').slice(0,5000);const utterance=new SpeechSynthesisUtterance(clean);utterance.lang='sk-SK';utterance.rate=.96;utterance.pitch=1.06;const voices=window.speechSynthesis.getVoices();const voice=voices.find(v=>v.lang.toLowerCase().startsWith('sk'))||voices.find(v=>v.lang.toLowerCase().startsWith('cs'));if(voice)utterance.voice=voice;utterance.onstart=()=>setHoloState('speaking');utterance.onend=()=>setHoloState('idle');utterance.onerror=()=>setHoloState('idle');window.speechSynthesis.speak(utterance);}
 $('voiceToggle').addEventListener('click',()=>{voiceEnabled=!voiceEnabled;$('voiceToggle').textContent=voiceEnabled?'🔊 Hlas zapnutý':'🔇 Hlas vypnutý';$('voiceToggle').classList.toggle('active',voiceEnabled);if(!voiceEnabled&&'speechSynthesis'in window){window.speechSynthesis.cancel();setHoloState('idle');}});
 function initRecognition(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;const rec=new SR();rec.lang='sk-SK';rec.interimResults=false;rec.continuous=false;rec.onstart=()=>{listening=true;$('micToggle').textContent='⏹️ Počúvam…';$('micToggle').classList.add('active');setHoloState('listening');};rec.onresult=e=>{const heard=e.results?.[0]?.[0]?.transcript||'';if(heard){$('prompt').value=heard;ask(heard);}};rec.onerror=e=>{addMessage('assistant',e.error==='not-allowed'?'Povoľ mikrofón v nastaveniach Safari.':'Hlasové zadávanie sa nepodarilo. Skús to znova alebo použi mikrofón klávesnice.');};rec.onend=()=>{listening=false;$('micToggle').textContent='🎙️ Hovoriť';$('micToggle').classList.remove('active');if(!$('holoWoman')?.classList.contains('speaking'))setHoloState('idle');};return rec;}
@@ -92,4 +93,49 @@ if('speechSynthesis'in window){window.speechSynthesis.getVoices();window.speechS
 async function checkRegistration(){try{const r=await fetch('/api/registration-status');const d=await r.json();$('switchRow').hidden=!d.enabled;}catch{$('switchRow').hidden=true;}}
 if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {})); }
 (async()=>{try{const r=await fetch('/api/me');if(r.ok){const d=await r.json();showChat(d.user.email);checkHealth();return;}}catch{}showAuth();checkHealth();checkRegistration();})();
+</script>
+<script type="module">
+try {
+ const THREE = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js");
+ const host=document.getElementById("holo3d"), stage=host?.closest(".holo-stage");
+ if(host&&stage){
+  const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(32,1,.1,100);
+  camera.position.set(0,1.35,5.2);camera.lookAt(0,1.18,0);
+  const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:"low-power"});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setClearColor(0,0);host.appendChild(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0xb9ffff,0x15255d,2));
+  const key=new THREE.PointLight(0x66eaff,3.2,8);key.position.set(-2,3,3);scene.add(key);
+  const rim=new THREE.PointLight(0x8870ff,2.6,8);rim.position.set(2,1,-1);scene.add(rim);
+  const woman=new THREE.Group();scene.add(woman);
+  const mat=(color,emissive,opacity=.88,roughness=.38)=>new THREE.MeshStandardMaterial({color,emissive,emissiveIntensity:1.05,transparent:true,opacity,roughness,metalness:.18});
+  const skin=mat(0x91eaff,0x2d9fc8,.78,.3),hair=mat(0x123e70,0x087dba,.94,.25),glow=mat(0x55dff2,0x36c8ff,.9,.22),cloth=mat(0x397ec2,0x236eea,.62,.3),white=mat(0xd9ffff,0x8beeff,.98,.18),iris=mat(0x183f75,0x159cdb,1,.15),lip=mat(0x7cecff,0x3ac9ee,.92,.22);
+  const add=(g,m,x,y,z,sx=1,sy=1,sz=1)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);woman.add(o);return o;};
+  const ball=(m,x,y,z,sx,sy,sz)=>add(new THREE.SphereGeometry(1,32,24),m,x,y,z,sx,sy,sz);
+  ball(cloth,0,.15,-.02,.92,.63,.42);ball(skin,0,.78,0,.23,.42,.23);
+  ball(hair,0,1.55,-.13,.68,.88,.53);
+  ball(skin,0,1.62,.22,.57,.72,.43);ball(skin,-.43,1.43,.30,.15,.23,.18);ball(skin,.43,1.43,.30,.15,.23,.18);
+  ball(glow,0,2.13,.20,.59,.26,.42);ball(hair,-.52,1.68,.02,.16,.68,.22);ball(hair,.52,1.68,.02,.16,.68,.22);
+  const fringe=ball(glow,-.08,2.02,.52,.39,.19,.12);fringe.rotation.z=-.12;
+  const eyes=[];
+  for(const x of [-.225,.225]){
+   ball(white,x,1.69,.605,.105,.055,.035);ball(iris,x,1.69,.638,.047,.048,.025);ball(white,x-.012,1.708,.659,.014,.014,.009);
+   eyes.push(ball(skin,x,1.69,.625,.11,.008,.04));const brow=ball(hair,x,1.82,.60,.13,.025,.025);brow.rotation.z=x<0?.08:-.08;
+  }
+  ball(skin,0,1.53,.65,.055,.15,.07);ball(lip,0,1.46,.69,.07,.045,.055);
+  const mouth=add(new THREE.SphereGeometry(1,24,16),new THREE.MeshBasicMaterial({color:0x07172e}),0,1.315,.648,.105,.018,.025);
+  const upper=ball(lip,0,1.337,.67,.12,.018,.025),lower=ball(lip,0,1.296,.67,.105,.014,.022);
+  const ring=add(new THREE.TorusGeometry(.45,.012,8,64,Math.PI),new THREE.MeshBasicMaterial({color:0x78edff,transparent:true,opacity:.58}),0,.45,.37);ring.rotation.z=Math.PI;
+  const count=70,positions=new Float32Array(count*3);
+  for(let i=0;i<count;i++){const a=Math.random()*Math.PI*2,r=.75+Math.random()*.55;positions[i*3]=Math.cos(a)*r;positions[i*3+1]=.9+Math.random()*1.8;positions[i*3+2]=(Math.random()-.5)*.8;}
+  const pg=new THREE.BufferGeometry();pg.setAttribute("position",new THREE.BufferAttribute(positions,3));
+  const particles=new THREE.Points(pg,new THREE.PointsMaterial({color:0x8cf5ff,size:.025,transparent:true,opacity:.8}));scene.add(particles);
+  let state="idle",blinkAt=0,blinkEnd=0;window.nebula3d={setState(v){state=v||"idle";}};
+  function resize(){const w=Math.max(host.clientWidth,1),h=Math.max(host.clientHeight,1);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+  new ResizeObserver(resize).observe(host);resize();const clock=new THREE.Clock();
+  function frame(){requestAnimationFrame(frame);const t=clock.getElapsedTime();woman.position.y=Math.sin(t*1.1)*.035;woman.rotation.y=Math.sin(t*.55)*.055+(state==="listening"?.035:0);woman.rotation.x=Math.sin(t*.7)*.018;
+   const talking=state==="speaking";mouth.scale.y=talking?.018+Math.abs(Math.sin(t*13))*.105:.018;lower.position.y=1.296-(mouth.scale.y-.018)*.16;upper.position.y=1.337+(mouth.scale.y-.018)*.08;
+   if(t-blinkAt>3.1+Math.sin(t*.3)*1.1){blinkAt=t;blinkEnd=t+.14;}const blink=t<blinkEnd?.12:1;eyes.forEach(e=>e.scale.y=.008*blink);particles.rotation.y=t*.08;renderer.render(scene,camera);}
+  frame();stage.classList.add("has-3d");
+ }
+}catch(e){console.warn("3D hologram fallback active",e);}
 </script></body></html>
