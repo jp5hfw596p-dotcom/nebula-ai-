@@ -18,7 +18,7 @@
       <main class="workspace">
         <header class="topbar">
           <div><span class="eyebrow">DESKTOP INTELLIGENCE</span><h1>ANNA <span>DESKTOP</span></h1></div>
-          <div class="system-state"><i></i> PRIPRAVENÁ NA SPUSTENIE</div>
+          <div class="system-state" id="runtime-status"><i></i> KONTROLUJEM LOKÁLNE AI...</div>
         </header>
         <section class="stage">
           <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
@@ -27,13 +27,13 @@
           <p class="stage-caption">Vaša osobná asistentka. Priamo vo vašom počítači.</p>
         </section>
         <section class="console">
-          <div class="console-heading"><span>PRACOVNÝ PRIESTOR</span><span class="local-tag">LOKÁLNE ROZHRANIE</span></div>
+          <div class="console-heading"><span>PRACOVNÝ PRIESTOR</span><span class="local-tag" id="model-status">LOKÁLNE AI: KONTROLA</span></div>
           <div class="messages" id="messages"><div class="welcome"><b>ANNA</b><p>Rozhranie je pripravené. Hlas, lokálny model a ovládanie počítača doplníme v ďalších krokoch.</p></div></div>
           <form id="chat-form" class="composer">
             <input id="message-input" autocomplete="off" placeholder="Napíšte správu pre ANNA..." aria-label="Správa pre ANNA" />
             <button type="submit" aria-label="Odoslať">↑</button>
           </form>
-          <div class="composer-note">Zatiaľ ide o základné desktopové rozhranie. Aplikácia ešte nevykonáva systémové príkazy.</div>
+          <div class="composer-note">AI odpovede sa spracúvajú lokálne cez Ollama. ANNA zatiaľ neovláda systém.</div>
         </section>
         <footer><span>ANNA DESKTOP · PROTOTYP 0.1.0</span><span>BEZ CLOUDOVÉHO PRIPOJENIA</span></footer>
       </main>
