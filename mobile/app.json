@@ -8,11 +8,18 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.teo.ai"
+      "bundleIdentifier": "com.teo.ai",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "TEO AI sa pripája k AI serveru na vašej domácej Wi-Fi sieti.",
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        }
+      }
     },
     "android": {
       "package": "com.teo.ai",
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "usesCleartextTraffic": true
     }
   }
 }
