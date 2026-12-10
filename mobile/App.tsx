@@ -8,6 +8,7 @@ type Message = { role: 'user' | 'assistant'; content: string };
 const HISTORY_KEY = 'teo.ai.history';
 const SERVER_KEY = 'teo.ai.ollamaUrl';
 const MODEL_KEY = 'teo.ai.model';
+const PARENT_PIN_KEY = 'teo.ai.parentPin';
 
 function speechLanguage(text: string): 'sk-SK' | 'en-IE' {
   const lower = text.toLowerCase();
@@ -25,16 +26,21 @@ export default function App() {
   const [settings, setSettings] = useState(false);
   const [status, setStatus] = useState('LOKÁLNA AI NEPRIPOJENÁ');
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [parentPin, setParentPin] = useState<string | null>(null);
+  const [pinInput, setPinInput] = useState('');
+  const [parentUnlocked, setParentUnlocked] = useState(false);
+  const [pinError, setPinError] = useState('');
 
   useEffect(() => {
     (async () => {
       try {
-        const [h, u, m] = await Promise.all([
-          AsyncStorage.getItem(HISTORY_KEY), AsyncStorage.getItem(SERVER_KEY), AsyncStorage.getItem(MODEL_KEY)
+        const [h, u, m, p] = await Promise.all([
+          AsyncStorage.getItem(HISTORY_KEY), AsyncStorage.getItem(SERVER_KEY), AsyncStorage.getItem(MODEL_KEY), AsyncStorage.getItem(PARENT_PIN_KEY)
         ]);
         if (h) setMessages(JSON.parse(h));
         if (u) setUrl(u);
         if (m) setModel(m);
+        if (p) setParentPin(p);
       } catch { setStatus('HISTÓRIU SA NEPODARILO NAČÍTAŤ'); }
     })();
   }, []);
@@ -89,6 +95,13 @@ export default function App() {
     } finally { setBusy(false); }
   }
 
+  function unlockParent() {
+    if (!/^\\d{4,6}$/.test(pinInput)) { setPinError('Zadaj 4 až 6 číslic.'); return; }
+    if (parentPin && pinInput !== parentPin) { setPinError('Nesprávny PIN.'); setPinInput(''); return; }
+    if (!parentPin) { setParentPin(pinInput); AsyncStorage.setItem(PARENT_PIN_KEY, pinInput).catch(() => {}); }
+    setParentUnlocked(true); setPinInput(''); setPinError('');
+  }
+
   async function saveSettings() {
     await Promise.all([AsyncStorage.setItem(SERVER_KEY, url.trim()), AsyncStorage.setItem(MODEL_KEY, model.trim())]);
     setSettings(false);
@@ -102,11 +115,14 @@ export default function App() {
         <View style={s.header}>
           <View style={s.brand}><Text style={s.brandA}>A</Text></View>
           <View style={s.headText}><Text style={s.title}>TEO</Text><Text style={s.sub}>KAMARÁT NA HRY A ROZPRÁVKY</Text></View>
-          <Pressable onPress={() => setSettings(!settings)} style={s.settings}><Text style={s.settingsText}>⚙</Text></Pressable>
+          <Pressable onPress={() => { setSettings(!settings); setParentUnlocked(false); setPinInput(''); setPinError(''); }} style={s.settings}><Text style={s.settingsText}>⚙</Text></Pressable>
         </View>
         <View style={s.status}><View style={[s.dot, status.includes('PRIPOJENÁ') ? s.online : s.offline]} /><Text style={s.statusText}>{status}</Text></View>
         {settings ? (
           <View style={s.settingsPanel}>
+            <Text style={s.panelTitle}>RODIČOVSKÉ NASTAVENIA</Text>
+            <Text style={s.hint}>Prístup rodiča je odomknutý.</Text>
+            <Pressable style={s.saveButton} onPress={async () => { await AsyncStorage.removeItem(HISTORY_KEY); await save([]); }}><Text style={s.sendText}>VYMAZAŤ HISTÓRIU ROZHOVOROV</Text></Pressable>
             <Text style={s.panelTitle}>LOKÁLNA AI – OLLAMA</Text>
             <Pressable style={s.voiceToggle} onPress={() => { const next = !voiceEnabled; setVoiceEnabled(next); if (!next) Speech.stop(); }}><Text style={s.hint}>HLASOVÉ ODPOVEDE: {voiceEnabled ? 'ZAPNUTÉ 🔊' : 'VYPNUTÉ'}</Text></Pressable>
             <Text style={s.hint}>Zadaj IP adresu počítača v rovnakej Wi-Fi sieti, napr. http://192.168.1.10:11434</Text>
@@ -155,5 +171,5 @@ const s = StyleSheet.create({
   chat: { flex: 1, marginTop: 8 }, chatContent: { gap: 12, paddingBottom: 18 }, bubble: { backgroundColor: '#0a1c2b', borderLeftWidth: 2, borderLeftColor: '#2caec0', borderRadius: 8, padding: 12 }, userBubble: { borderLeftWidth: 0, borderRightWidth: 2, borderRightColor: '#54c9ad' }, role: { color: '#70e4f2', fontSize: 9, letterSpacing: 1.5, marginBottom: 5 }, message: { color: '#d2e3ed', fontSize: 13, lineHeight: 20 },
   composer: { flexDirection: 'row', alignItems: 'center', gap: 9, borderTopWidth: 1, borderTopColor: '#18364b', paddingTop: 12 }, input: { flex: 1, minHeight: 46, maxHeight: 110, backgroundColor: '#091a29', borderColor: '#1b3d53', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: '#eafaff', fontSize: 13 }, send: { width: 44, height: 44, borderRadius: 10, backgroundColor: '#38c9dc', alignItems: 'center', justifyContent: 'center' }, disabled: { opacity: .4 }, sendText: { color: '#03111b', fontSize: 20, fontWeight: '700' },
   settingsPanel: { backgroundColor: '#091a29', borderWidth: 1, borderColor: '#1b3d53', borderRadius: 14, padding: 16, gap: 12, marginTop: 20 }, panelTitle: { color: '#73e8f5', letterSpacing: 2, fontSize: 12 }, hint: { color: '#8ba6b7', fontSize: 11, lineHeight: 17 }, field: { borderWidth: 1, borderColor: '#1b3d53', backgroundColor: '#050f1a', borderRadius: 9, padding: 12, color: '#eafaff', fontSize: 13 }, saveButton: { backgroundColor: '#38c9dc', borderRadius: 9, padding: 13, alignItems: 'center' },
-  footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14 }, footer: { color: '#58778d', fontSize: 8, letterSpacing: 1, textAlign: 'center' }, footerAction: { color: '#79e9f5', fontSize: 9, letterSpacing: 1 }, replay: { alignSelf: 'flex-start', marginTop: 10, paddingVertical: 5, paddingHorizontal: 8, borderRadius: 7, backgroundColor: '#123246' }, replayText: { color: '#8deefa', fontSize: 10, letterSpacing: 1 }, voiceToggle: { paddingVertical: 4 }
+  error: { color: '#ff9c9c', fontSize: 11 }, footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14 }, footer: { color: '#58778d', fontSize: 8, letterSpacing: 1, textAlign: 'center' }, footerAction: { color: '#79e9f5', fontSize: 9, letterSpacing: 1 }, replay: { alignSelf: 'flex-start', marginTop: 10, paddingVertical: 5, paddingHorizontal: 8, borderRadius: 7, backgroundColor: '#123246' }, replayText: { color: '#8deefa', fontSize: 10, letterSpacing: 1 }, voiceToggle: { paddingVertical: 4 }
 });
