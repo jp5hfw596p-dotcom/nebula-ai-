@@ -13,7 +13,8 @@ TEO AI is a separate bilingual Slovak/English mobile app prototype for a young c
 - This is a prototype, not a finished child-safe product.
 - Use only with active parent supervision.
 - The system prompt is not a substitute for technical parental controls or content filtering.
-- No voice cloning, microphone capture, TTS, 3D avatar, biometric parent gate, or on-device offline model is implemented yet.
+- Text-to-speech is integrated using the device's installed Slovak (`sk-SK`) or Irish English (`en-IE`) system voice; speech language is selected from the reply text. The user can replay or stop speech and disable automatic spoken replies.
+- The supplied child's recording is not cloned or uploaded; TEO uses the device's built-in synthetic voice. Microphone input, 3D avatar, biometric parent gate, and on-device offline model are not implemented.
 - Do not expose an unauthenticated Ollama server to the public internet.
 - A production child app needs independent safety testing, parental controls, privacy review, and age-appropriate design before use.
 
