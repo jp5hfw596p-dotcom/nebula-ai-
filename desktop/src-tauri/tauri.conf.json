@@ -28,7 +28,7 @@
   "bundle": {
     "active": true,
     "targets": ["msi", "nsis"],
-    "icon": [],
+    "icon": ["icons/icon.png", "icons/icon.ico"],
     "shortDescription": "ANNA Desktop AI assistant",
     "longDescription": "A standalone desktop home for the ANNA personal AI assistant."
   }
