@@ -128,6 +128,10 @@ class ChatRequest(BaseModel):
     messages: List[Message] = Field(min_length=1, max_length=40)
 
 
+class AnnaChatRequest(BaseModel):
+    messages: List[Message] = Field(min_length=1, max_length=30)
+
+
 @app.get("/")
 def home():
     return FileResponse(BASE_DIR / "static" / "index.html")
@@ -236,3 +240,38 @@ def chat(request: ChatRequest, http_request: Request):
     except Exception as exc:
         print(f"NEBULA AI request failed: {type(exc).__name__}: {exc}")
         raise HTTPException(status_code=502, detail="AI služba momentálne neodpovedá. Skontroluj API kľúč a pripojenie.") from exc
+
+
+
+@app.get("/anna")
+def anna_home():
+    return FileResponse(BASE_DIR / "static" / "anna.html")
+
+
+@app.post("/api/anna/chat")
+def anna_chat(data: AnnaChatRequest, http_request: Request):
+    current_user(http_request)
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="ANNA potrebuje nakonfigurovaný OPENAI_API_KEY.")
+    try:
+        client = OpenAI(api_key=api_key)
+        response = client.chat.completions.create(
+            model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+            messages=[
+                {"role": "system", "content": (
+                    "You are ANNA, a capable personal desktop and digital assistant. "
+                    "Reply in the user's language, normally Slovak. Be concise, practical, honest, "
+                    "and distinguish actions you can actually perform from advice. You cannot control "
+                    "the user's device, inspect its screen, or change system settings unless a connected "
+                    "tool explicitly provides that ability. Never claim to have performed an action you "
+                    "did not perform. Ask for confirmation before consequential or destructive actions."
+                )},
+                *[m.model_dump() for m in data.messages],
+            ],
+            temperature=0.5,
+        )
+        return {"reply": response.choices[0].message.content or "ANNA nevytvorila odpoveď."}
+    except Exception as exc:
+        print(f"ANNA request failed: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=502, detail="ANNA momentálne nedostala odpoveď od AI služby.") from exc
