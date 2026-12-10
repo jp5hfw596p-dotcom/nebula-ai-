@@ -101,6 +101,10 @@ class Credentials(BaseModel):
     password: str = Field(min_length=10, max_length=128)
 
 
+class RegistrationCredentials(Credentials):
+    setup_key: str = Field(min_length=16, max_length=256)
+
+
 class Message(BaseModel):
     role: Literal["user", "assistant"]
     content: str = Field(min_length=1, max_length=12000)
@@ -115,6 +119,16 @@ def home():
     return FileResponse(BASE_DIR / "static" / "index.html")
 
 
+@app.get("/manifest.webmanifest")
+def manifest():
+    return FileResponse(BASE_DIR / "static" / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(BASE_DIR / "static" / "sw.js", media_type="application/javascript")
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok", "name": "NEBULA AI", "configured": bool(os.getenv("OPENAI_API_KEY"))}
@@ -124,11 +138,14 @@ def health():
 def registration_status():
     with db() as con:
         count = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-    return {"enabled": count == 0}
+    return {"enabled": count == 0 and bool(os.getenv("NEBULA_SETUP_KEY"))}
 
 
 @app.post("/api/register")
-def register(data: Credentials, response: Response):
+def register(data: RegistrationCredentials, response: Response):
+    setup_key = os.getenv("NEBULA_SETUP_KEY", "")
+    if not setup_key or not hmac.compare_digest(data.setup_key, setup_key):
+        raise HTTPException(status_code=403, detail="Registrácia je uzamknutá. Skontroluj súkromný nastavovací kľúč.")
     email = data.email.strip().lower()
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise HTTPException(status_code=400, detail="Zadaj platnú e-mailovú adresu.")
