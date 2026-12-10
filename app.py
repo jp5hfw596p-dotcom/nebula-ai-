@@ -22,7 +22,20 @@ SESSION_DAYS = 14
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 PBKDF2_ROUNDS = 310_000
 
-app = FastAPI(title="NEBULA AI", version="0.2.0")
+app = FastAPI(title="NEBULA AI", version="0.3.0")
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    return response
+
+
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 
@@ -33,6 +46,7 @@ def db():
 
 
 def init_db():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with db() as con:
         con.execute("""
             CREATE TABLE IF NOT EXISTS users (
