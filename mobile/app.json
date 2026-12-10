@@ -1,17 +1,17 @@
 {
   "expo": {
-    "name": "ANNA",
-    "slug": "anna-mobile",
+    "name": "TEO AI",
+    "slug": "teo-ai",
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.anna.mobile"
+      "bundleIdentifier": "com.teo.ai"
     },
     "android": {
-      "package": "com.anna.mobile",
+      "package": "com.teo.ai",
       "edgeToEdgeEnabled": true
     }
   }
