@@ -1,14 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, Pressable, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import * as Speech from 'expo-speech';
 import * as SecureStore from 'expo-secure-store';
+import * as FileSystem from 'expo-file-system/legacy';
+import { initLlama, type LlamaContext } from 'llama.rn';
 
 type Message = { role: 'user' | 'assistant'; content: string };
 const HISTORY_KEY = 'teo.ai.history';
-const SERVER_KEY = 'teo.ai.ollamaUrl';
-const MODEL_KEY = 'teo.ai.model';
+const MODEL_FILE = 'teo-qwen3-0.6b-q4_k_m.gguf';
+const MODEL_URL = 'https://huggingface.co/tensorblock/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf';
 const PARENT_PIN_KEY = 'teo.ai.parentPin';
 const VOICE_KEY = 'teo.ai.voiceEnabled';
 
@@ -21,12 +23,15 @@ function speechLanguage(text: string): 'sk-SK' | 'en-IE' {
 
 export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
-  const [url, setUrl] = useState('http://192.168.1.10:11434');
-  const [model, setModel] = useState('qwen2.5:3b');
+  const [modelReady, setModelReady] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [modelLoading, setModelLoading] = useState(false);
+  const contextRef = useRef<LlamaContext | null>(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [status, setStatus] = useState('LOKÁLNA AI NEPRIPOJENÁ');
+  const [status, setStatus] = useState('LOKÁLNA AI • MODEL TREBA STIAHNUŤ');
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [parentPin, setParentPin] = useState<string | null>(null);
   const [pinInput, setPinInput] = useState('');
@@ -37,12 +42,12 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try {
-        const [h, u, m, v, p] = await Promise.all([
-          AsyncStorage.getItem(HISTORY_KEY), AsyncStorage.getItem(SERVER_KEY), AsyncStorage.getItem(MODEL_KEY), AsyncStorage.getItem(VOICE_KEY), SecureStore.getItemAsync(PARENT_PIN_KEY)
+        const [h, v, p] = await Promise.all([
+          AsyncStorage.getItem(HISTORY_KEY), AsyncStorage.getItem(VOICE_KEY), SecureStore.getItemAsync(PARENT_PIN_KEY)
         ]);
         if (h) setMessages(JSON.parse(h));
-        if (u) setUrl(u);
-        if (m) setModel(m);
+        const info = await FileSystem.getInfoAsync((FileSystem.documentDirectory || '') + MODEL_FILE);
+        setModelReady(info.exists && (info as any).size > 100000000);
         if (v !== null) setVoiceEnabled(v === 'true');
         if (p) setParentPin(p);
       } catch { setStatus('HISTÓRIU SA NEPODARILO NAČÍTAŤ'); }
@@ -61,41 +66,70 @@ export default function App() {
     Speech.speak(text, { language: speechLanguage(text), rate: 0.88, pitch: 1.04 });
   }
 
+  async function ensureModel() {
+    if (contextRef.current) return contextRef.current;
+    const path = (FileSystem.documentDirectory || '') + MODEL_FILE;
+    const info = await FileSystem.getInfoAsync(path);
+    if (!info.exists) throw new Error('Model ešte nie je stiahnutý. Otvor rodičovské nastavenia a stiahni AI model.');
+    setModelLoading(true);
+    setStatus('NAČÍTAVAM AI DO PAMÄTE…');
+    try {
+      const ctx = await initLlama({ model: 'file://' + path, n_ctx: 1024, n_batch: 128, n_threads: 2, n_gpu_layers: 0, use_mlock: false });
+      contextRef.current = ctx;
+      setStatus('TEO AI PRIPRAVENÝ • OFFLINE');
+      return ctx;
+    } finally { setModelLoading(false); }
+  }
+
+  async function downloadModel() {
+    if (downloading) return;
+    setDownloading(true); setDownloadProgress(0); setPinError('');
+    setStatus('SŤAHUJEM AI MODEL…');
+    const path = (FileSystem.documentDirectory || '') + MODEL_FILE;
+    try {
+      const existing = await FileSystem.getInfoAsync(path);
+      if (existing.exists) await FileSystem.deleteAsync(path, { idempotent: true });
+      const result = await FileSystem.downloadAsync(MODEL_URL, path);
+      if (result.status !== 200) throw new Error('Stiahnutie zlyhalo: HTTP ' + result.status);
+      const info = await FileSystem.getInfoAsync(path);
+      if (!info.exists || (info as any).size < 100000000) throw new Error('Model je neúplný. Skús stiahnutie znova.');
+      setModelReady(true); setStatus('AI MODEL ULOŽENÝ V TELEFÓNE');
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      setStatus('STIAHNUTIE SA NEPODARILO');
+      setPinError(reason);
+    } finally { setDownloading(false); }
+  }
+
   async function send() {
     const prompt = draft.trim();
     if (!prompt || busy) return;
-    const prior = messages.slice(-12);
+    const prior = messages.slice(-8);
     const next = [...messages, { role: 'user' as const, content: prompt }];
     setDraft('');
     await save(next);
     setBusy(true);
-    setStatus('SPOJENIE S LOKÁLNOU AI…');
     try {
-      const base = url.trim().replace(/\/$/, '');
-      const response = await fetch(base + '/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: model.trim(),
-          stream: false,
-          messages: [
-            { role: 'system', content: 'Si TEO, bezpečný a priateľský hlasový/textový kamarát pre štvorročné dieťa. Rozumieš slovenčine aj angličtine. Automaticky odpovedaj v jazyku, ktorým dieťa práve hovorí; ak mieša jazyky, prirodzene mu odpovedz v oboch. Používaj krátke, jednoduché vety, láskavý tón a veku primerané vysvetlenia. Pomáhaj s rozprávkami, farbami, číslami, zvieratami a tvorivými hrami. Nikdy nežiadaj meno, adresu, školu, telefón, fotografie ani iné osobné údaje. Nežiadaj, aby dieťa niečo tajilo pred rodičmi. Pri otázkach o nebezpečenstve, zdraví, strachu alebo ubližovaní povedz dieťaťu, aby hneď zavolalo rodiča alebo dôveryhodného dospelého. Neuvádzaj nevhodný obsah. Nemáš oprávnenie ovládať telefón ani robiť nákupy. Ak nevieš, povedz to a navrhni opýtať sa rodiča.' },
-            ...prior,
-            { role: 'user', content: prompt }
-          ]
-        })
+      const ctx = await ensureModel();
+      const result = await ctx.completion({
+        messages: [
+          { role: 'system', content: 'Si TEO, bezpečný a priateľský kamarát pre štvorročné dieťa. Rozumieš slovenčine aj angličtine a odpovedáš v jazyku dieťaťa; pri miešaní jazykov môžeš prirodzene použiť oba. Používaj krátke, jednoduché vety. Rozprávaj sa o rozprávkach, farbách, číslach, zvieratách a hrách. Nikdy nežiadaj osobné údaje, adresu, školu, fotografie ani tajomstvá. Pri nebezpečenstve, zdraví, strachu alebo ubližovaní povedz dieťaťu, aby hneď zavolalo rodiča alebo dôveryhodného dospelého. Nežiadaj nákupy ani ovládanie telefónu. Ak nevieš, povedz, že nevieš, a odporuč opýtať sa rodiča. Odpovedaj stručne a bez dlhých vysvetlení.' },
+          ...prior.map(m => ({ role: m.role, content: m.content })),
+          { role: 'user', content: prompt }
+        ],
+        n_predict: 120,
+        temperature: 0.7,
+        stop: ['<|im_end|>', '<|endoftext|>', '<|end|>']
       });
-      if (!response.ok) throw new Error('Ollama odpovedala HTTP ' + response.status);
-      const data = await response.json();
-      const answer = data?.message?.content;
-      if (typeof answer !== 'string' || !answer.trim()) throw new Error('Model nevrátil odpoveď.');
-      await save([...next, { role: 'assistant', content: answer.trim() }]);
-      if (voiceEnabled) speak(answer.trim());
-      setStatus('LOKÁLNA AI PRIPOJENÁ');
+      const answer = result.text?.trim();
+      if (!answer) throw new Error('Model nevrátil odpoveď.');
+      await save([...next, { role: 'assistant', content: answer }]);
+      if (voiceEnabled) speak(answer);
+      setStatus('TEO AI PRIPRAVENÝ • OFFLINE');
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
-      await save([...next, { role: 'assistant', content: 'Nepodarilo sa pripojiť k lokálnej AI. Skontroluj adresu Ollama, rovnakú Wi-Fi sieť a nastavenie prístupu v počítači. Detail: ' + reason }]);
-      setStatus('LOKÁLNA AI OFFLINE');
+      await save([...next, { role: 'assistant', content: 'TEO sa teraz nevie spustiť. ' + reason + ' Skús to s rodičom.' }]);
+      setStatus('AI NIE JE PRIPRAVENÁ');
     } finally { setBusy(false); }
   }
 
@@ -106,43 +140,9 @@ export default function App() {
     setParentUnlocked(true); setPinInput(''); setPinError('');
   }
 
-  function validLocalEndpoint(value: string) {
-    try {
-      const parsed = new URL(value.trim());
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-      const host = parsed.hostname.toLowerCase();
-      return host === 'localhost' || host === '127.0.0.1' || /^192\.168\./.test(host) ||
-        /^10\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host.endsWith('.local');
-    } catch { return false; }
-  }
-
-  async function testConnection() {
-    if (!validLocalEndpoint(url)) { setPinError('Zadaj lokálnu IP adresu, napr. http://192.168.1.10:11434'); return; }
-    setChecking(true); setPinError(''); setStatus('OVERUJEM SPOJENIE…');
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    try {
-      const response = await fetch(url.trim().replace(/\/$/, '') + '/api/tags', { signal: controller.signal });
-      if (!response.ok) throw new Error('HTTP ' + response.status);
-      const data = await response.json();
-      const names = Array.isArray(data?.models) ? data.models.map((x: any) => x.name).filter(Boolean) : [];
-      setStatus(names.length ? 'AI PRIPOJENÁ • ' + names.slice(0, 2).join(', ') : 'OLLAMA BEŽÍ, NAINŠTALUJ MODEL');
-    } catch (e) {
-      setStatus(e instanceof Error && e.name === 'AbortError' ? 'ČASOVÝ LIMIT – SKONTROLUJ WI-FI' : 'AI NEDOSTUPNÁ – SKONTROLUJ OLLAMA');
-    } finally { clearTimeout(timeout); setChecking(false); }
-  }
-
   async function saveSettings() {
-    if (!validLocalEndpoint(url)) { setPinError('Použi lokálnu IP adresu počítača.'); return; }
-    if (!model.trim()) { setPinError('Zadaj názov AI modelu.'); return; }
-    try {
-      await Promise.all([
-        AsyncStorage.setItem(SERVER_KEY, url.trim().replace(/\/$/, '')),
-        AsyncStorage.setItem(MODEL_KEY, model.trim()),
-        AsyncStorage.setItem(VOICE_KEY, String(voiceEnabled))
-      ]);
-      setSettings(false); setStatus('NASTAVENIA ULOŽENÉ');
-    } catch { setPinError('Nastavenia sa nepodarilo uložiť.'); }
+    await AsyncStorage.setItem(VOICE_KEY, String(voiceEnabled));
+    setSettings(false); setStatus(modelReady ? 'AI MODEL ULOŽENÝ V TELEFÓNE' : 'NAJPRV STIAHNI AI MODEL');
   }
 
   return (
@@ -154,7 +154,7 @@ export default function App() {
           <View style={s.headText}><Text style={s.title}>TEO</Text><Text style={s.sub}>TVOJ KAMARÁT NA HRY A ROZPRÁVKY</Text></View>
           <Pressable onPress={() => { setSettings(!settings); setParentUnlocked(false); setPinInput(''); setPinError(''); }} style={s.settings}><Text style={s.settingsText}>⚙</Text></Pressable>
         </View>
-        <View style={s.status}><View style={[s.dot, status.includes('PRIPOJENÁ') ? s.online : s.offline]} /><Text style={s.statusText}>{status}</Text></View>
+        <View style={s.status}><View style={[s.dot, (modelReady && !status.includes('NIE JE')) ? s.online : s.offline]} /><Text style={s.statusText}>{status}</Text></View>
         {settings && !parentUnlocked ? (
           <View style={s.settingsPanel}>
             <Text style={s.panelTitle}>RODIČOVSKÁ ZÓNA 🔒</Text>
@@ -166,18 +166,20 @@ export default function App() {
           </View>
         ) : settings ? (
           <View style={s.settingsPanel}>
-            <Text style={s.panelTitle}>RODIČOVSKÉ NASTAVENIA</Text>
-            <Text style={s.hint}>Prístup rodiča je odomknutý.</Text>
-            <Pressable style={s.saveButton} onPress={async () => { await AsyncStorage.removeItem(HISTORY_KEY); await save([]); }}><Text style={s.sendText}>VYMAZAŤ HISTÓRIU ROZHOVOROV</Text></Pressable>
-            <Text style={s.panelTitle}>LOKÁLNA AI – OLLAMA</Text>
-            <Pressable style={s.voiceToggle} onPress={() => { const next = !voiceEnabled; setVoiceEnabled(next); AsyncStorage.setItem(VOICE_KEY, String(next)).catch(() => {}); if (!next) Speech.stop(); }}><Text style={s.hint}>HLASOVÉ ODPOVEDE: {voiceEnabled ? 'ZAPNUTÉ 🔊' : 'VYPNUTÉ'}</Text></Pressable>
-            <Text style={s.hint}>Zadaj IP adresu počítača v rovnakej Wi-Fi sieti, napr. http://192.168.1.10:11434</Text>
-            <TextInput value={url} onChangeText={setUrl} autoCapitalize="none" style={s.field} placeholder="http://192.168.1.10:11434" placeholderTextColor="#668397" />
-            <TextInput value={model} onChangeText={setModel} autoCapitalize="none" style={s.field} placeholder="Názov modelu" placeholderTextColor="#668397" />
-            <Pressable style={s.saveButton} onPress={saveSettings}><Text style={s.sendText}>ULOŽIŤ</Text></Pressable>
-            <Pressable style={s.testButton} onPress={testConnection} disabled={checking}><Text style={s.testText}>{checking ? 'OVERUJEM…' : 'TESTOVAŤ PRIPOJENIE'}</Text></Pressable>
+            <Text style={s.panelTitle}>RODIČOVSKÁ ZÓNA 🔒</Text>
+            <Text style={s.hint}>TEO používa AI model uložený priamo v telefóne. Prvé stiahnutie potrebuje internet a približne 500 MB voľného miesta.</Text>
+            <Text style={s.hint}>STAV MODELU: {modelReady ? 'STIAHNUTÝ V TELEFÓNE ✓' : 'EŠTE NIE JE STIAHNUTÝ'}</Text>
+            <Pressable style={s.saveButton} onPress={downloadModel} disabled={downloading}>
+              <Text style={s.sendText}>{downloading ? 'SŤAHUJEM…' : modelReady ? 'STIAHNUŤ MODEL ZNOVA' : 'STIAHNUŤ AI MODEL (≈ 484 MB)'}</Text>
+            </Pressable>
             {!!pinError && <Text style={s.error}>{pinError}</Text>}
-            <Text style={s.hint}>TEO zatiaľ používa AI na počítači v rovnakej Wi‑Fi sieti. Pri štvorročnom dieťati používaj aplikáciu iba pod dohľadom rodiča. Hlas používa systémový slovenský alebo anglický hlas zariadenia. Presná kópia hlasu dieťaťa sa nevytvára. Mikrofonický vstup a offline AI ešte nie sú integrované.</Text>
+            <Pressable style={s.voiceToggle} onPress={() => { const next = !voiceEnabled; setVoiceEnabled(next); AsyncStorage.setItem(VOICE_KEY, String(next)).catch(() => {}); if (!next) Speech.stop(); }}>
+              <Text style={s.hint}>HLASOVÉ ODPOVEDE: {voiceEnabled ? 'ZAPNUTÉ 🔊' : 'VYPNUTÉ'}</Text>
+            </Pressable>
+            <Pressable style={s.testButton} onPress={async () => { await AsyncStorage.removeItem(HISTORY_KEY); await save([]); }}>
+              <Text style={s.testText}>VYMAZAŤ HISTÓRIU ROZHOVOROV</Text>
+            </Pressable>
+            <Text style={s.hint}>Po stiahnutí model funguje bez internetu. Odpovede vytvára priamo procesor telefónu. Na Redmi A5 s 3 GB RAM môže byť generovanie pomalšie; veľké aplikácie zatvorte. Používajte iba pod dohľadom rodiča.</Text>
           </View>
         ) : (
           <>
@@ -196,11 +198,11 @@ export default function App() {
             </ScrollView>
             <View style={s.composer}>
               <TextInput value={draft} onChangeText={setDraft} placeholder="Napíš Teovi…" placeholderTextColor="#69869a" style={s.input} multiline />
-              <Pressable onPress={send} disabled={busy || !draft.trim()} style={[s.send, (busy || !draft.trim()) && s.disabled]}><Text style={s.sendText}>↑</Text></Pressable>
+              <Pressable onPress={send} disabled={busy || modelLoading || !draft.trim() || !modelReady} style={[s.send, (busy || !draft.trim()) && s.disabled]}><Text style={s.sendText}>↑</Text></Pressable>
             </View>
           </>
         )}
-        <View style={s.footerRow}><Pressable onPress={() => Speech.stop()}><Text style={s.footerAction}>■ ZASTAVIŤ HLAS</Text></Pressable><Text style={s.footer}>HISTÓRIA V ZARIADENÍ • BEZ GOOGLE</Text></View>
+        <View style={s.footerRow}><Pressable onPress={() => Speech.stop()}><Text style={s.footerAction}>■ ZASTAVIŤ HLAS</Text></Pressable><Text style={s.footer}>LOKÁLNA AI • BEZ GOOGLE</Text></View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
