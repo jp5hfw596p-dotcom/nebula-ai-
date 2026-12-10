@@ -1,0 +1,36 @@
+name: ANNA Desktop checks
+
+on:
+  push:
+    branches: [anna-desktop]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/anna-desktop.yml"
+  pull_request:
+    branches: [anna-desktop]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/anna-desktop.yml"
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm run build
+
+  tauri-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Tauri configuration JSON
+        run: python -m json.tool desktop/src-tauri/tauri.conf.json > /dev/null
+      - name: Validate capability JSON
+        run: python -m json.tool desktop/src-tauri/capabilities/default.json > /dev/null
