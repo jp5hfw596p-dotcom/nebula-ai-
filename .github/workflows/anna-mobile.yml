@@ -74,9 +74,9 @@ jobs:
             adb install mobile/android/app/build/outputs/apk/release/app-release.apk
             mkdir -p /tmp/teo-diagnostics
             adb shell pm path com.teo.ai | tee /tmp/teo-diagnostics/package-path.txt
-            COMPONENT=$(adb shell cmd package resolve-activity --brief com.teo.ai | tail -n 1 | tr -d '\\r')
-            echo "Resolved TEO activity: $COMPONENT" | tee /tmp/teo-diagnostics/launch.txt
-            test -n "$COMPONENT"
+            # Expo Android projects use MainActivity as the launcher activity.
+            COMPONENT=com.teo.ai/.MainActivity
+            echo "Launching TEO activity: $COMPONENT" | tee /tmp/teo-diagnostics/launch.txt
             adb shell am start -W -n "$COMPONENT" 2>&1 | tee -a /tmp/teo-diagnostics/launch.txt
             # Give Hermes and native modules time to initialize on the CI emulator.
             sleep 30
