@@ -68,11 +68,7 @@ jobs:
           script: |
             adb wait-for-device
             # Let Android finish booting its persistent system services before launching TEO.
-            for i in $(seq 1 60); do
-              BOOTED=$(adb shell getprop sys.boot_completed | tr -d '\\r')
-              [ "$BOOTED" = "1" ] && break
-              sleep 2
-            done
+            for i in $(seq 1 60); do BOOTED=$(adb shell getprop sys.boot_completed | tr -d '\\r'); [ "$BOOTED" = "1" ] && break; sleep 2; done
             adb shell am wait-for-broadcast-idle || true
             sleep 15
             adb install mobile/android/app/build/outputs/apk/release/app-release.apk
@@ -98,10 +94,7 @@ jobs:
             test -s /tmp/teo-diagnostics/process.txt
             grep -q . /tmp/teo-diagnostics/process.txt
             test -s /tmp/teo-diagnostics/teo-screen-55s.png
-            if grep -E 'FATAL EXCEPTION.*com\\.teo\\.ai|Process: com\\.teo\\.ai' /tmp/teo-diagnostics/teo-logcat.txt; then
-              echo 'TEO process reported a fatal exception.'
-              exit 1
-            fi
+            if grep -Eq 'FATAL EXCEPTION.*com\\.teo\\.ai|Process: com\\.teo\\.ai' /tmp/teo-diagnostics/teo-logcat.txt; then echo 'TEO process reported a fatal exception.'; exit 1; fi
       - name: Upload emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4
