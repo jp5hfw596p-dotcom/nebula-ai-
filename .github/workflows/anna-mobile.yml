@@ -63,7 +63,7 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: |
-            adb install app/build/outputs/apk/release/app-release.apk
+            adb install mobile/android/app/build/outputs/apk/release/app-release.apk
             adb shell monkey -p com.teo.ai 1
             sleep 15
             adb shell pidof com.teo.ai
