@@ -69,17 +69,18 @@ jobs:
             adb shell monkey -p com.teo.ai 1
             sleep 15
             adb shell pidof com.teo.ai
-            adb logcat -d -t 2500 > /tmp/teo-logcat.txt
-            adb shell screencap -p /sdcard/teo-screen.png
-            adb pull /sdcard/teo-screen.png /tmp/teo-screen.png
+            adb logcat -d -t 2500 > /tmp/teo-logcat.txt || true
+            mkdir -p /tmp/teo-diagnostics
+            cp /tmp/teo-logcat.txt /tmp/teo-diagnostics/teo-logcat.txt || true
+            adb shell screencap -p /sdcard/teo-screen.png || true
+            adb pull /sdcard/teo-screen.png /tmp/teo-diagnostics/teo-screen.png || true
       - name: Upload emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: teo-ai-emulator-diagnostics
           path: |
-            /tmp/teo-logcat.txt
-            /tmp/teo-screen.png
+            /tmp/teo-diagnostics/
           if-no-files-found: ignore
       - name: Upload Android standalone APK
         uses: actions/upload-artifact@v4
