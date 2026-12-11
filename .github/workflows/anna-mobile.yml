@@ -74,9 +74,17 @@ jobs:
             adb install mobile/android/app/build/outputs/apk/release/app-release.apk
             mkdir -p /tmp/teo-diagnostics
             adb shell pm path com.teo.ai | tee /tmp/teo-diagnostics/package-path.txt
-            # Expo Android projects use MainActivity as the launcher activity.
-            echo "Launching TEO through its Android MAIN/LAUNCHER intent" | tee /tmp/teo-diagnostics/launch.txt
-            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.teo.ai 2>&1 | tee -a /tmp/teo-diagnostics/launch.txt
+            # Inspect the installed package's declared launchable activities before starting it.
+            adb shell dumpsys package com.teo.ai > /tmp/teo-diagnostics/package-dump.txt || true
+            echo "Resolving TEO MAIN/LAUNCHER activity" | tee /tmp/teo-diagnostics/launch.txt
+            adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.teo.ai 2>&1 | tee /tmp/teo-diagnostics/launch-candidates.txt
+            COMPONENT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.teo.ai | tr -d '\\r' | tail -n 1)
+            echo "Resolved activity: $COMPONENT" | tee -a /tmp/teo-diagnostics/launch.txt
+            if [ -n "$COMPONENT" ] && [ "$COMPONENT" != "No activity found" ]; then
+              adb shell am start -W -n "$COMPONENT" 2>&1 | tee -a /tmp/teo-diagnostics/launch.txt
+            else
+              echo "No launchable activity declared for com.teo.ai" | tee -a /tmp/teo-diagnostics/launch.txt
+            fi
             # Give Hermes and native modules time to initialize on the CI emulator.
             sleep 30
             adb shell pidof com.teo.ai | tee /tmp/teo-diagnostics/process.txt
@@ -107,6 +115,7 @@ jobs:
             /tmp/teo-diagnostics/
           if-no-files-found: ignore
       - name: Upload Android standalone APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: teo-ai-android-standalone-apk
