@@ -265,7 +265,7 @@ export default function App() {
                   const checked = routineTasks.includes(`${routineMode}:${task}`);
                   return <Pressable key={task} onPress={() => toggleRoutineTask(task)} style={s.routineTask}><View style={[s.routineCheck, checked && s.routineCheckDone]}><Text style={s.routineCheckText}>{checked ? '✓' : ''}</Text></View><Text style={[s.routineTaskText, checked && s.routineTaskDone]}>{task}</Text></Pressable>;
                 })}
-                {routineTasks.filter(t => (routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).includes(t)).length === (routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).length && !parentCheckOpen && (
+                {routineTasks.filter(t => t.startsWith(`${routineMode}:`)).length === (routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).length && !parentCheckOpen && (
                   <Pressable style={s.saveButton} onPress={beginParentCheck}><Text style={s.sendText}>POZVAŤ RODIČA NA KONTROLU</Text></Pressable>
                 )}
                 {parentCheckOpen && (
