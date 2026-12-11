@@ -6,12 +6,20 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": false,
-    "ios": { "supportsTablet": true, "bundleIdentifier": "com.teo.ai" },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.teo.ai"
+    },
     "android": {
       "package": "com.teo.ai",
       "edgeToEdgeEnabled": true,
       "usesCleartextTraffic": false,
-      "permissions": ["INTERNET"]
-    }
+      "permissions": [
+        "INTERNET"
+      ]
+    },
+    "plugins": [
+      "llama.rn"
+    ]
   }
 }
