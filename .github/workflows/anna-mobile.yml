@@ -54,6 +54,31 @@ jobs:
           APK=app/build/outputs/apk/release/app-release.apk
           test -f "$APK"
           unzip -l "$APK" | grep -E 'assets/index.android.bundle|assets/index.android.bundle.hbc'
+      - name: Launch app in Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb install app/build/outputs/apk/release/app-release.apk
+            adb shell monkey -p com.teo.ai 1
+            sleep 15
+            adb shell pidof com.teo.ai
+            adb logcat -d -t 2500 > /tmp/teo-logcat.txt
+            adb shell screencap -p /sdcard/teo-screen.png
+            adb pull /sdcard/teo-screen.png /tmp/teo-screen.png
+      - name: Upload emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: teo-ai-emulator-diagnostics
+          path: |
+            /tmp/teo-logcat.txt
+            /tmp/teo-screen.png
+          if-no-files-found: ignore
       - name: Upload Android standalone APK
         uses: actions/upload-artifact@v4
         with:
