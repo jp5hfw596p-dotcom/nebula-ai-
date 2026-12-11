@@ -17,7 +17,8 @@
     "react-native": "0.79.5",
     "expo-speech": "~13.1.7",
     "expo-secure-store": "~14.2.3",
-    "expo-file-system": "~18.1.11"
+    "expo-file-system": "~18.1.11",
+    "expo-asset": "~11.1.5"
   },
   "devDependencies": {
     "@types/react": "~19.0.10",
