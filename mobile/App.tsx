@@ -74,7 +74,7 @@ export default function App() {
     setModelLoading(true);
     setStatus('NAČÍTAVAM AI DO PAMÄTE…');
     try {
-      const ctx = await initLlama({ model: 'file://' + path, n_ctx: 1024, n_batch: 128, n_threads: 2, n_gpu_layers: 0, use_mlock: false });
+      const ctx = await initLlama({ model: 'file://' + path, n_ctx: 512, n_batch: 64, n_threads: 2, n_gpu_layers: 0, use_mlock: false });
       contextRef.current = ctx;
       setStatus('TEO AI PRIPRAVENÝ • OFFLINE');
       return ctx;
