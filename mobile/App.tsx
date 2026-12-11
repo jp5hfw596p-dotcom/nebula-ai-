@@ -78,7 +78,7 @@ export default function App() {
           setActivitiesUnlocked(false);
         }
         setRoutineReady(true);
-      } catch { setStatus('HISTÓRIU SA NEPODARILO NAČÍTAŤ'); }
+      } catch { setStatus('HISTÓRIU SA NEPODARILO NAČÍTAŤ'); setRoutineReady(true); }
     })();
   }, []);
 
@@ -91,7 +91,8 @@ export default function App() {
 
   async function toggleRoutineTask(task: string) {
     if (activitiesUnlocked || !routineReady) return;
-    const next = routineTasks.includes(task) ? routineTasks.filter(item => item !== task) : [...routineTasks, task];
+    const taskKey = `${routineMode}:${task}`;
+    const next = routineTasks.includes(taskKey) ? routineTasks.filter(item => item !== taskKey) : [...routineTasks, taskKey];
     setRoutineTasks(next);
     setRoutineError('');
     try { await AsyncStorage.setItem(ROUTINE_TASKS_KEY, JSON.stringify(next)); } catch { setRoutineError('Pokrok sa nepodarilo uložiť.'); }
@@ -259,9 +260,9 @@ export default function App() {
                   <Pressable onPress={() => { setRoutineMode('morning'); setRoutineError(''); }} style={[s.routineMode, routineMode === 'morning' && s.routineModeActive]}><Text style={s.routineModeText}>🌞 RÁNO</Text></Pressable>
                   <Pressable onPress={() => { setRoutineMode('evening'); setRoutineError(''); }} style={[s.routineMode, routineMode === 'evening' && s.routineModeActive]}><Text style={s.routineModeText}>🌙 VEČER</Text></Pressable>
                 </View>
-                <Text style={s.routineProgress}>SPLNENÉ: {routineTasks.filter(t => (routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).includes(t)).length}/{(routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).length}</Text>
+                <Text style={s.routineProgress}>SPLNENÉ: {routineTasks.filter(t => t.startsWith(`${routineMode}:`)).length}/{(routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).length}</Text>
                 {(routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).map(task => {
-                  const checked = routineTasks.includes(task);
+                  const checked = routineTasks.includes(`${routineMode}:${task}`);
                   return <Pressable key={task} onPress={() => toggleRoutineTask(task)} style={s.routineTask}><View style={[s.routineCheck, checked && s.routineCheckDone]}><Text style={s.routineCheckText}>{checked ? '✓' : ''}</Text></View><Text style={[s.routineTaskText, checked && s.routineTaskDone]}>{task}</Text></Pressable>;
                 })}
                 {routineTasks.filter(t => (routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).includes(t)).length === (routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).length && !parentCheckOpen && (
@@ -272,7 +273,7 @@ export default function App() {
                     <Text style={s.panelTitle}>👨‍👩‍👧 RODIČOVSKÁ KONTROLA</Text>
                     <Text style={s.hint}>Podaj telefón rodičovi. Rodič, vyrieš príklad:</Text>
                     <Text style={s.mathQuestion}>{parentQuestion[0]} × {parentQuestion[1]} = ?</Text>
-                    <TextInput value={parentAnswer} onChangeText={v => setParentAnswer(v.replace(/\\D/g, '').slice(0, 3))} keyboardType="number-pad" style={s.field} placeholder="Odpoveď rodiča" placeholderTextColor="#668397" />
+                    <TextInput value={parentAnswer} onChangeText={v => setParentAnswer(v.replace(/\D/g, '').slice(0, 3))} keyboardType="number-pad" style={s.field} placeholder="Odpoveď rodiča" placeholderTextColor="#668397" />
                     <Pressable style={s.saveButton} onPress={confirmParentCheck} disabled={!parentAnswer.trim()}><Text style={s.sendText}>POTVRDIŤ A ODOMKNÚŤ</Text></Pressable>
                   </View>
                 )}
