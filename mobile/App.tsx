@@ -184,7 +184,7 @@ export default function App() {
               <Pressable onPress={() => setMode('evening')} style={[s.tab, mode === 'evening' && s.tabActive]}><Text style={s.tabText}>☾ VEČER</Text></Pressable>
             </View>
             <View style={s.progressRow}><Text style={s.note}>SPLNENÉ {completed.length}/{list.length}</Text><Text style={s.percent}>{progress}%</Text></View>
-            <View style={s.progressTrack}><View style={[s.progressFill, { width: progress + '%' }]} /></View>
+            <View style={s.progressTrack}><View style={[s.progressFill, { width: `${progress}%` as `${number}%` }]} /></View>
             {list.map(task => {
               const done = completed.includes(task);
               return <Pressable key={task} onPress={() => toggleTask(task)} style={s.task}><View style={[s.check, done && s.checked]}><Text style={s.checkText}>{done ? '✓' : ''}</Text></View><Text style={[s.taskText, done && s.doneText]}>{task}</Text></Pressable>;
