@@ -11,6 +11,7 @@ on:
     paths:
       - "mobile/**"
       - ".github/workflows/anna-mobile.yml"
+  workflow_dispatch:
 
 jobs:
   expo-export:
@@ -81,6 +82,7 @@ jobs:
             # Each emulator-runner script line runs in a separate shell, so keep the component literal here.
             echo "Using manifest-verified activity: com.teo.ai/.MainActivity" | tee -a /tmp/teo-diagnostics/launch.txt
             adb shell am start -W -n "com.teo.ai/.MainActivity" 2>&1 | tee -a /tmp/teo-diagnostics/launch.txt
+            adb shell monkey -p com.teo.ai -c android.intent.category.LAUNCHER 1 2>&1 | tee -a /tmp/teo-diagnostics/launch.txt
             # Give Hermes and native modules time to initialize on the CI emulator.
             sleep 30
             adb shell pidof com.teo.ai | tee /tmp/teo-diagnostics/process.txt
