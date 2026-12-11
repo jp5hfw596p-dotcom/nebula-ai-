@@ -2,10 +2,10 @@
   "expo": {
     "name": "TEO AI",
     "slug": "teo-ai",
-    "version": "0.1.1",
+    "version": "0.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "newArchEnabled": true,
+    "newArchEnabled": false,
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.teo.ai"
@@ -18,8 +18,6 @@
         "INTERNET"
       ]
     },
-    "plugins": [
-      "llama.rn"
-    ]
+    "plugins": []
   }
 }
