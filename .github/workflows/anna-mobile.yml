@@ -72,6 +72,9 @@ jobs:
             adb logcat -d -t 2500 > /tmp/teo-logcat.txt || true
             mkdir -p /tmp/teo-diagnostics
             cp /tmp/teo-logcat.txt /tmp/teo-diagnostics/teo-logcat.txt || true
+            # Dismiss Android's system-UI ANR dialog if present, then capture the app itself.
+            adb shell input tap 350 910 || true
+            sleep 3
             adb shell screencap -p /sdcard/teo-screen.png || true
             adb pull /sdcard/teo-screen.png /tmp/teo-diagnostics/teo-screen.png || true
       - name: Upload emulator diagnostics
