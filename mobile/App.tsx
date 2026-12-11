@@ -13,6 +13,16 @@ const MODEL_FILE = 'teo-qwen3-0.6b-q4_k_m.gguf';
 const MODEL_URL = 'https://huggingface.co/tensorblock/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf';
 const PARENT_PIN_KEY = 'teo.ai.parentPin';
 const VOICE_KEY = 'teo.ai.voiceEnabled';
+const ROUTINE_DATE_KEY = 'teo.ai.routineDate';
+const ROUTINE_TASKS_KEY = 'teo.ai.routineTasks';
+const ROUTINE_UNLOCKED_KEY = 'teo.ai.routineUnlocked';
+
+const MORNING_TASKS = ['Ustlať posteľ', 'Obliecť sa', 'Umyť si tvár', 'Umyť si ruky', 'Umyť si zuby', 'Učesať sa'];
+const EVENING_TASKS = ['Odložiť hračky', 'Upratať po sebe', 'Pripraviť oblečenie na zajtra', 'Umyť si tvár', 'Umyť si ruky', 'Umyť si zuby', 'Obliecť si pyžamo'];
+function localDateKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 function speechLanguage(text: string): 'sk-SK' | 'en-IE' {
   const lower = text.toLowerCase();
@@ -38,18 +48,36 @@ export default function App() {
   const [parentUnlocked, setParentUnlocked] = useState(false);
   const [pinError, setPinError] = useState('');
   const [checking, setChecking] = useState(false);
+  const [routineReady, setRoutineReady] = useState(false);
+  const [routineMode, setRoutineMode] = useState<'morning' | 'evening'>('morning');
+  const [routineTasks, setRoutineTasks] = useState<string[]>([]);
+  const [activitiesUnlocked, setActivitiesUnlocked] = useState(false);
+  const [parentCheckOpen, setParentCheckOpen] = useState(false);
+  const [parentQuestion, setParentQuestion] = useState<[number, number]>([6, 4]);
+  const [parentAnswer, setParentAnswer] = useState('');
+  const [routineError, setRoutineError] = useState('');
 
   useEffect(() => {
     (async () => {
       try {
-        const [h, v, p] = await Promise.all([
-          AsyncStorage.getItem(HISTORY_KEY), AsyncStorage.getItem(VOICE_KEY), SecureStore.getItemAsync(PARENT_PIN_KEY)
+        const [h, v, p, savedDate, savedTasks, savedUnlocked] = await Promise.all([
+          AsyncStorage.getItem(HISTORY_KEY), AsyncStorage.getItem(VOICE_KEY), SecureStore.getItemAsync(PARENT_PIN_KEY),
+          AsyncStorage.getItem(ROUTINE_DATE_KEY), AsyncStorage.getItem(ROUTINE_TASKS_KEY), AsyncStorage.getItem(ROUTINE_UNLOCKED_KEY)
         ]);
         if (h) setMessages(JSON.parse(h));
         const info = await FileSystem.getInfoAsync((FileSystem.documentDirectory || '') + MODEL_FILE);
         setModelReady(info.exists && (info as any).size > 100000000);
         if (v !== null) setVoiceEnabled(v === 'true');
         if (p) setParentPin(p);
+        if (savedDate === localDateKey()) {
+          if (savedTasks) setRoutineTasks(JSON.parse(savedTasks));
+          setActivitiesUnlocked(savedUnlocked === 'true');
+        } else {
+          await AsyncStorage.multiSet([[ROUTINE_DATE_KEY, localDateKey()], [ROUTINE_TASKS_KEY, JSON.stringify([])], [ROUTINE_UNLOCKED_KEY, 'false']]);
+          setRoutineTasks([]);
+          setActivitiesUnlocked(false);
+        }
+        setRoutineReady(true);
       } catch { setStatus('HISTÓRIU SA NEPODARILO NAČÍTAŤ'); }
     })();
   }, []);
@@ -59,7 +87,40 @@ export default function App() {
     try { await AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(next.slice(-60))); } catch {}
   }
 
-  function startIdea(text: string) { setDraft(text); }
+  function startIdea(text: string) { if (!activitiesUnlocked) return; setDraft(text); }
+
+  async function toggleRoutineTask(task: string) {
+    if (activitiesUnlocked || !routineReady) return;
+    const next = routineTasks.includes(task) ? routineTasks.filter(item => item !== task) : [...routineTasks, task];
+    setRoutineTasks(next);
+    setRoutineError('');
+    try { await AsyncStorage.setItem(ROUTINE_TASKS_KEY, JSON.stringify(next)); } catch { setRoutineError('Pokrok sa nepodarilo uložiť.'); }
+  }
+
+  function beginParentCheck() {
+    const a = Math.floor(Math.random() * 8) + 2;
+    const b = Math.floor(Math.random() * 8) + 2;
+    setParentQuestion([a, b]);
+    setParentAnswer('');
+    setRoutineError('');
+    setParentCheckOpen(true);
+  }
+
+  async function confirmParentCheck() {
+    const expected = parentQuestion[0] * parentQuestion[1];
+    if (parentAnswer.trim() !== String(expected)) {
+      const a = Math.floor(Math.random() * 8) + 2;
+      const b = Math.floor(Math.random() * 8) + 2;
+      setParentQuestion([a, b]);
+      setParentAnswer('');
+      setRoutineError('Nesprávna odpoveď. Rodič, skús ďalší príklad.');
+      return;
+    }
+    setActivitiesUnlocked(true);
+    setParentCheckOpen(false);
+    setRoutineError('');
+    try { await AsyncStorage.setItem(ROUTINE_UNLOCKED_KEY, 'true'); } catch { setRoutineError('Odomknutie sa nepodarilo uložiť. Skús znova.'); setActivitiesUnlocked(false); }
+  }
 
   function speak(text: string) {
     Speech.stop();
@@ -103,7 +164,7 @@ export default function App() {
 
   async function send() {
     const prompt = draft.trim();
-    if (!prompt || busy) return;
+    if (!prompt || busy || !activitiesUnlocked) return;
     const prior = messages.slice(-8);
     const next = [...messages, { role: 'user' as const, content: prompt }];
     setDraft('');
@@ -188,6 +249,38 @@ export default function App() {
               <Text style={s.heroTitle}>AHOJ, SOM TEO!</Text>
               <Text style={s.heroSub}>PRIPRAVENÝ NA DOBRODRUŽSTVO</Text>
             </View>
+            {!routineReady ? (
+              <View style={s.routinePanel}><ActivityIndicator color="#66eaff" /><Text style={s.hint}>NAČÍTAVAM DENNÚ RUTINU…</Text></View>
+            ) : !activitiesUnlocked ? (
+              <View style={s.routinePanel}>
+                <Text style={s.routineTitle}>🔐 NAJPRV DENNÁ RUTINA</Text>
+                <Text style={s.hint}>Dokonči úlohy. Potom rodič potvrdí splnenie príkladom z násobilky a odomknú sa hry a ostatné aktivity.</Text>
+                <View style={s.routineModes}>
+                  <Pressable onPress={() => { setRoutineMode('morning'); setRoutineError(''); }} style={[s.routineMode, routineMode === 'morning' && s.routineModeActive]}><Text style={s.routineModeText}>🌞 RÁNO</Text></Pressable>
+                  <Pressable onPress={() => { setRoutineMode('evening'); setRoutineError(''); }} style={[s.routineMode, routineMode === 'evening' && s.routineModeActive]}><Text style={s.routineModeText}>🌙 VEČER</Text></Pressable>
+                </View>
+                <Text style={s.routineProgress}>SPLNENÉ: {routineTasks.filter(t => (routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).includes(t)).length}/{(routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).length}</Text>
+                {(routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).map(task => {
+                  const checked = routineTasks.includes(task);
+                  return <Pressable key={task} onPress={() => toggleRoutineTask(task)} style={s.routineTask}><View style={[s.routineCheck, checked && s.routineCheckDone]}><Text style={s.routineCheckText}>{checked ? '✓' : ''}</Text></View><Text style={[s.routineTaskText, checked && s.routineTaskDone]}>{task}</Text></Pressable>;
+                })}
+                {routineTasks.filter(t => (routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).includes(t)).length === (routineMode === 'morning' ? MORNING_TASKS : EVENING_TASKS).length && !parentCheckOpen && (
+                  <Pressable style={s.saveButton} onPress={beginParentCheck}><Text style={s.sendText}>POZVAŤ RODIČA NA KONTROLU</Text></Pressable>
+                )}
+                {parentCheckOpen && (
+                  <View style={s.parentCheckPanel}>
+                    <Text style={s.panelTitle}>👨‍👩‍👧 RODIČOVSKÁ KONTROLA</Text>
+                    <Text style={s.hint}>Podaj telefón rodičovi. Rodič, vyrieš príklad:</Text>
+                    <Text style={s.mathQuestion}>{parentQuestion[0]} × {parentQuestion[1]} = ?</Text>
+                    <TextInput value={parentAnswer} onChangeText={v => setParentAnswer(v.replace(/\\D/g, '').slice(0, 3))} keyboardType="number-pad" style={s.field} placeholder="Odpoveď rodiča" placeholderTextColor="#668397" />
+                    <Pressable style={s.saveButton} onPress={confirmParentCheck} disabled={!parentAnswer.trim()}><Text style={s.sendText}>POTVRDIŤ A ODOMKNÚŤ</Text></Pressable>
+                  </View>
+                )}
+                {!!routineError && <Text style={s.error}>{routineError}</Text>}
+              </View>
+            ) : (
+              <View style={s.unlockedBanner}><Text style={s.unlockedText}>✓ RUTINA SPLNENÁ • AKTIVITY ODOMKNUTÉ</Text></View>
+            )}
             <View style={s.activityHeading}>
               <Text style={s.activityTitle}>OBJAVUJ S TEO AI</Text>
               <Text style={s.activityHint}>Vyber si, čo chceš robiť</Text>
@@ -202,16 +295,17 @@ export default function App() {
                 ['🪥','Denné rutiny','Buď môj pokojný sprievodca rannou alebo večernou rutinou. Najprv sa ma opýtaj, či robíme rannú alebo večernú rutinu. Potom ma veď iba jedným malým krokom naraz: ustlať posteľ, obliecť sa, umyť si tvár, umyť si ruky, umyť si zuby, učesať sa, odložiť hračky a upratať po sebe. Každý krok rozdeľ na jednoduché pokyny vhodné pre malé dieťa. Počkaj, kým poviem alebo napíšem HOTOVO; potom ma pochváľ a prejdi na ďalší krok. Ak poviem, že potrebujem pomoc, vysvetli krok ešte jednoduchšie. Na konci stručne zhrň, čo sme zvládli. Pred označením celej rutiny ako SKONTROLOVANÁ požiadaj o rodičovské potvrdenie: zavolaj rodiča a povedz mu, že má vyriešiť jednu náhodnú úlohu z násobilky, napríklad 6 × 4. Počkaj na odpoveď rodiča. Ak odpovie správne, označ rutinu ako rodičom potvrdenú; ak nie, ponúkni ďalší príklad a nechaj rodiča skúsiť znova. Kým rodič rutinu nepotvrdí, nepristupuj k hrám, rozprávkam, kresleniu, učeniu ani ostatným zábavným funkciám; pokojne vysvetli, že sa odomknú po dokončení rutiny a rodičovskej kontrole. Po správnom potvrdení oznám, že aktivity sú odomknuté. Nikdy nežiadaj dieťa, aby samo odpovedalo za rodiča. Toto je jednoduchá kontrolná brzda, nie bezpečné overenie identity rodiča. Nikdy odo mňa nežiadaj fotografiu tela, tváre, zubov, kúpeľne ani osobných vecí. Fotografia nie je podmienkou splnenia úlohy. Ak chcem ukázať upratanú izbu, požiadaj ma, aby som sa najprv opýtal rodiča a fotku poslal iba cez rodičom schválenú funkciu.'],
                 ['🦖','Objavovanie','Poďme objavovať zvieratá, dinosaury, prírodu a vesmír. Vysvetľuj jednoducho a zaujímavo.'],
                 ['🎵','Hudba','Vymysli rytmickú hru so slovami, tlieskaním a zvukmi. Nedávaj odkazy na prehrávanie hudby.']
-              ].map(([emoji,label,prompt]) => <Pressable key={label} onPress={() => startIdea(prompt)} style={s.idea}><Text style={s.ideaEmoji}>{emoji}</Text><Text style={s.ideaText}>{label}</Text></Pressable>)}
+              ].map(([emoji,label,prompt]) => <Pressable key={label} disabled={!activitiesUnlocked} onPress={() => startIdea(prompt)} style={[s.idea, !activitiesUnlocked && s.ideaLocked]}><Text style={s.ideaEmoji}>{activitiesUnlocked ? emoji : '🔒'}</Text><Text style={s.ideaText}>{label}</Text></Pressable>)}
             </ScrollView>
             <ScrollView style={s.chat} contentContainerStyle={s.chatContent}>
+              {!activitiesUnlocked && <View style={s.bubble}><Text style={s.role}>TEO</Text><Text style={s.message}>Najprv dokončíme dennú rutinu a rodič ju potvrdí. Potom sa spolu zahráme! 🔐</Text></View>}
               {messages.length === 0 && <View style={s.bubble}><Text style={s.role}>TEO</Text><Text style={s.message}>Ahoj Teo! 👋 I can chat in English or Slovak. Čo si dnes zahráme?</Text></View>}
               {messages.map((m, i) => <View key={i} style={[s.bubble, m.role === 'user' ? s.userBubble : null]}><Text style={s.role}>{m.role === 'user' ? 'VY' : 'TEO'}</Text><Text style={s.message}>{m.content}</Text>{m.role === 'assistant' && <Pressable onPress={() => speak(m.content)} style={s.replay}><Text style={s.replayText}>🔊 VYPOČUŤ ZNOVA</Text></Pressable>}</View>)}
               {busy && <ActivityIndicator color="#66eaff" />}
             </ScrollView>
             <View style={s.composer}>
-              <TextInput value={draft} onChangeText={setDraft} placeholder="Napíš Teovi…" placeholderTextColor="#69869a" style={s.input} multiline />
-              <Pressable onPress={send} disabled={busy || modelLoading || !draft.trim() || !modelReady} style={[s.send, (busy || !draft.trim()) && s.disabled]}><Text style={s.sendText}>↑</Text></Pressable>
+              <TextInput value={draft} onChangeText={setDraft} editable={activitiesUnlocked} placeholder={activitiesUnlocked ? 'Napíš Teovi…' : 'Najprv dokonči rutinu 🔒'} placeholderTextColor="#69869a" style={s.input} multiline />
+              <Pressable onPress={send} disabled={!activitiesUnlocked || busy || modelLoading || !draft.trim() || !modelReady} style={[s.send, (busy || !draft.trim()) && s.disabled]}><Text style={s.sendText}>↑</Text></Pressable>
             </View>
           </>
         )}
@@ -231,7 +325,8 @@ const s = StyleSheet.create({
   hero: { alignItems: 'center', paddingVertical: 22 }, orbit: { width: 116, height: 116, borderRadius: 70, borderWidth: 1, borderColor: '#2d9eb8', alignItems: 'center', justifyContent: 'center', backgroundColor: '#0b2030', shadowColor: '#27d8f4', shadowOpacity: .3, shadowRadius: 25 }, core: { width: 88, height: 88, borderRadius: 50, borderWidth: 1, borderColor: '#66eaff', alignItems: 'center', justifyContent: 'center' }, coreA: { color: '#b9f8ff', fontSize: 54, textShadowColor: '#30d8f2', textShadowRadius: 16 },
   heroTitle: { color: '#6ce8f7', fontSize: 10, letterSpacing: 4, marginTop: 14 }, heroSub: { color: '#6d8799', fontSize: 9, letterSpacing: 2, marginTop: 5 },
   activityHeading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 2, marginBottom: 6 }, activityTitle: { color: '#78eafa', fontSize: 10, letterSpacing: 2, fontWeight: '700' }, activityHint: { color: '#6d8799', fontSize: 9 },
-  ideas: { maxHeight: 70, flexGrow: 0, marginTop: 2, marginBottom: 8 }, ideaRow: { gap: 8, alignItems: 'center' }, idea: { minWidth: 76, backgroundColor: '#0a1c2b', borderWidth: 1, borderColor: '#24536a', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10, alignItems: 'center' }, ideaEmoji: { fontSize: 19 }, ideaText: { color: '#b8e9f0', fontSize: 10, marginTop: 3 },
+  routinePanel: { backgroundColor: '#091a29', borderWidth: 1, borderColor: '#24536a', borderRadius: 14, padding: 14, gap: 10, marginBottom: 10 }, routineTitle: { color: '#73e8f5', letterSpacing: 1.5, fontSize: 12, fontWeight: '700' }, routineModes: { flexDirection: 'row', gap: 8 }, routineMode: { flex: 1, padding: 10, borderRadius: 9, borderWidth: 1, borderColor: '#24536a', alignItems: 'center' }, routineModeActive: { backgroundColor: '#123b4b', borderColor: '#52d9e8' }, routineModeText: { color: '#c4edf2', fontSize: 11, fontWeight: '700' }, routineProgress: { color: '#79e9f5', fontSize: 10, letterSpacing: 1.2, fontWeight: '700' }, routineTask: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 }, routineCheck: { width: 23, height: 23, borderRadius: 6, borderWidth: 1, borderColor: '#4b8498', alignItems: 'center', justifyContent: 'center' }, routineCheckDone: { backgroundColor: '#2ab99b', borderColor: '#2ab99b' }, routineCheckText: { color: '#03111b', fontWeight: '900' }, routineTaskText: { color: '#d2e3ed', fontSize: 12 }, routineTaskDone: { color: '#78a99d', textDecorationLine: 'line-through' }, parentCheckPanel: { backgroundColor: '#061321', borderRadius: 10, padding: 12, gap: 9, borderWidth: 1, borderColor: '#32718a' }, mathQuestion: { color: '#8deefa', fontSize: 30, fontWeight: '800', textAlign: 'center', paddingVertical: 8 }, unlockedBanner: { backgroundColor: '#0c302c', borderWidth: 1, borderColor: '#238c77', borderRadius: 10, padding: 10, marginBottom: 8 }, unlockedText: { color: '#72e5c7', fontSize: 10, letterSpacing: 1, fontWeight: '700', textAlign: 'center' },
+  ideas: { maxHeight: 70, flexGrow: 0, marginTop: 2, marginBottom: 8 }, ideaRow: { gap: 8, alignItems: 'center' }, idea: { minWidth: 76, backgroundColor: '#0a1c2b', borderWidth: 1, borderColor: '#24536a', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10, alignItems: 'center' }, ideaEmoji: { fontSize: 19 }, ideaText: { color: '#b8e9f0', fontSize: 10, marginTop: 3 }, ideaLocked: { opacity: 0.45 },
   chat: { flex: 1, marginTop: 8 }, chatContent: { gap: 12, paddingBottom: 18 }, bubble: { backgroundColor: '#0a1c2b', borderLeftWidth: 2, borderLeftColor: '#2caec0', borderRadius: 8, padding: 12 }, userBubble: { borderLeftWidth: 0, borderRightWidth: 2, borderRightColor: '#54c9ad' }, role: { color: '#70e4f2', fontSize: 9, letterSpacing: 1.5, marginBottom: 5 }, message: { color: '#d2e3ed', fontSize: 13, lineHeight: 20 },
   composer: { flexDirection: 'row', alignItems: 'center', gap: 9, borderTopWidth: 1, borderTopColor: '#18364b', paddingTop: 12 }, input: { flex: 1, minHeight: 46, maxHeight: 110, backgroundColor: '#091a29', borderColor: '#1b3d53', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: '#eafaff', fontSize: 13 }, send: { width: 44, height: 44, borderRadius: 10, backgroundColor: '#38c9dc', alignItems: 'center', justifyContent: 'center' }, disabled: { opacity: .4 }, sendText: { color: '#03111b', fontSize: 20, fontWeight: '700' },
   settingsPanel: { backgroundColor: '#091a29', borderWidth: 1, borderColor: '#1b3d53', borderRadius: 14, padding: 16, gap: 12, marginTop: 20 }, panelTitle: { color: '#73e8f5', letterSpacing: 2, fontSize: 12 }, hint: { color: '#8ba6b7', fontSize: 11, lineHeight: 17 }, field: { borderWidth: 1, borderColor: '#1b3d53', backgroundColor: '#050f1a', borderRadius: 9, padding: 12, color: '#eafaff', fontSize: 13 }, saveButton: { backgroundColor: '#38c9dc', borderRadius: 9, padding: 13, alignItems: 'center' }, testButton: { borderWidth: 1, borderColor: '#38c9dc', borderRadius: 9, padding: 13, alignItems: 'center' }, testText: { color: '#8deefa', fontSize: 12, fontWeight: '700' },
