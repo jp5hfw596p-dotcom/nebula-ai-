@@ -67,7 +67,7 @@ export default function App() {
             await AsyncStorage.setItem(KEY.approved, 'false');
           }
         }
-        setRoutineApproved(savedTasks && JSON.parse(savedTasks).date === today() && (await AsyncStorage.getItem(KEY.approved)) === 'true');
+        setRoutineApproved(Boolean(savedTasks && JSON.parse(savedTasks).date === today() && (await AsyncStorage.getItem(KEY.approved)) === 'true'));
         if (b) setBedtime(b);
         if (w) setWake(w);
         if (v !== null) setVoice(v === 'true');
