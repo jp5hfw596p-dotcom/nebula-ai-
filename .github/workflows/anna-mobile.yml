@@ -75,16 +75,15 @@ jobs:
             mkdir -p /tmp/teo-diagnostics
             adb shell pm path com.teo.ai | tee /tmp/teo-diagnostics/package-path.txt
             # Expo Android projects use MainActivity as the launcher activity.
-            COMPONENT=com.teo.ai/.MainActivity
-            echo "Launching TEO activity: $COMPONENT" | tee /tmp/teo-diagnostics/launch.txt
-            adb shell am start -W -n "$COMPONENT" 2>&1 | tee -a /tmp/teo-diagnostics/launch.txt
+            echo "Launching TEO through its Android MAIN/LAUNCHER intent" | tee /tmp/teo-diagnostics/launch.txt
+            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.teo.ai 2>&1 | tee -a /tmp/teo-diagnostics/launch.txt
             # Give Hermes and native modules time to initialize on the CI emulator.
             sleep 30
             adb shell pidof com.teo.ai | tee /tmp/teo-diagnostics/process.txt
             adb shell dumpsys activity activities > /tmp/teo-diagnostics/activities.txt || true
             adb shell dumpsys meminfo com.teo.ai > /tmp/teo-diagnostics/app-meminfo.txt || true
-            adb shell screencap -p /sdcard/teo-screen-25s.png || true
-            adb pull /sdcard/teo-screen-25s.png /tmp/teo-diagnostics/teo-screen-25s.png || true
+            adb shell screencap -p /sdcard/teo-screen-30s.png || true
+            adb pull /sdcard/teo-screen-30s.png /tmp/teo-diagnostics/teo-screen-25s.png || true
             sleep 20
             adb shell pidof com.teo.ai | tee -a /tmp/teo-diagnostics/process.txt
             adb shell screencap -p /sdcard/teo-screen-50s.png || true
@@ -97,7 +96,7 @@ jobs:
             # Fail only on TEO startup failure; unrelated Android system-service ANRs are recorded but are not app failures.
             test -s /tmp/teo-diagnostics/process.txt
             grep -q . /tmp/teo-diagnostics/process.txt
-            test -s /tmp/teo-diagnostics/teo-screen-55s.png
+            test -s /tmp/teo-diagnostics/teo-screen-50s.png
             if grep -Eq 'FATAL EXCEPTION.*com\\.teo\\.ai|Process: com\\.teo\\.ai' /tmp/teo-diagnostics/teo-logcat.txt; then echo 'TEO process reported a fatal exception.'; exit 1; fi
       - name: Upload emulator diagnostics
         if: always()
