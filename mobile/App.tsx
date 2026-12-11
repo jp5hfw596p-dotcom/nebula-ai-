@@ -198,6 +198,7 @@ export default function App() {
                 ['📖','Rozprávky','Vymysli krátku veselú interaktívnu rozprávku pre malé dieťa. Pýtaj sa ma, čo sa má stať ďalej.'],
                 ['🎨','Kreslenie','Navrhni mi jednoduchý obrázok, ktorý môžem nakresliť. Vysvetli mi postup po malých krokoch a povzbudzuj ma.'],
                 ['🧠','Učenie','Precvičuj so mnou farby, čísla, tvary a písmená formou krátkej hry. Dávaj vždy iba jednu otázku.'],
+                ['🎯','Sústredenie','Zahrajme sa krátku hru na pozornosť pre malé dieťa. Priprav aktivitu na 1 až 3 minúty, vždy vysvetli iba jeden jednoduchý krok a počkaj na moju odpoveď. Používaj pokojný jazyk, minimum rušivých podnetov, bez časového tlaku, súťaženia alebo trestania za chyby. Striedaj hľadanie rozdielov, zapamätanie 2 až 3 obrázkov alebo slov, triedenie farieb a tvarov a jednoduché pohybové pokyny. Po každom kroku ma povzbuď; ak sa pomýlim, pokojne mi daj ďalší pokus. Ponúkni krátku prestávku alebo zmenu hry, ak som unavený. Prispôsob náročnosť môjmu veku. Toto je hravé precvičovanie, nie liečba ADHD ani diagnostika.'],
                 ['🦖','Objavovanie','Poďme objavovať zvieratá, dinosaury, prírodu a vesmír. Vysvetľuj jednoducho a zaujímavo.'],
                 ['🎵','Hudba','Vymysli rytmickú hru so slovami, tlieskaním a zvukmi. Nedávaj odkazy na prehrávanie hudby.']
               ].map(([emoji,label,prompt]) => <Pressable key={label} onPress={() => startIdea(prompt)} style={s.idea}><Text style={s.ideaEmoji}>{emoji}</Text><Text style={s.ideaText}>{label}</Text></Pressable>)}
