@@ -78,24 +78,20 @@ jobs:
             adb shell dumpsys package com.teo.ai > /tmp/teo-diagnostics/package-dump.txt || true
             echo "Resolving TEO MAIN/LAUNCHER activity" | tee /tmp/teo-diagnostics/launch.txt
             adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.teo.ai 2>&1 | tee /tmp/teo-diagnostics/launch-candidates.txt
-            COMPONENT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.teo.ai | tr -d '\\r' | tail -n 1)
+            COMPONENT=$(grep -oE 'com\\.teo\\.ai/[^[:space:]]+' /tmp/teo-diagnostics/launch-candidates.txt | head -n 1)
             echo "Resolved activity: $COMPONENT" | tee -a /tmp/teo-diagnostics/launch.txt
-            if [ -n "$COMPONENT" ] && [ "$COMPONENT" != "No activity found" ]; then
-              adb shell am start -W -n "$COMPONENT" 2>&1 | tee -a /tmp/teo-diagnostics/launch.txt
-            else
-              echo "No launchable activity declared for com.teo.ai" | tee -a /tmp/teo-diagnostics/launch.txt
-            fi
+            if [ -n "$COMPONENT" ]; then adb shell am start -W -n "$COMPONENT" 2>&1 | tee -a /tmp/teo-diagnostics/launch.txt; else echo "No launchable activity declared for com.teo.ai" | tee -a /tmp/teo-diagnostics/launch.txt; fi
             # Give Hermes and native modules time to initialize on the CI emulator.
             sleep 30
             adb shell pidof com.teo.ai | tee /tmp/teo-diagnostics/process.txt
             adb shell dumpsys activity activities > /tmp/teo-diagnostics/activities.txt || true
             adb shell dumpsys meminfo com.teo.ai > /tmp/teo-diagnostics/app-meminfo.txt || true
             adb shell screencap -p /sdcard/teo-screen-30s.png || true
-            adb pull /sdcard/teo-screen-30s.png /tmp/teo-diagnostics/teo-screen-25s.png || true
+            adb pull /sdcard/teo-screen-30s.png /tmp/teo-diagnostics/teo-screen-30s.png || true
             sleep 20
             adb shell pidof com.teo.ai | tee -a /tmp/teo-diagnostics/process.txt
             adb shell screencap -p /sdcard/teo-screen-50s.png || true
-            adb pull /sdcard/teo-screen-55s.png /tmp/teo-diagnostics/teo-screen-55s.png || true
+            adb pull /sdcard/teo-screen-50s.png /tmp/teo-diagnostics/teo-screen-50s.png || true
             adb logcat -d -v threadtime > /tmp/teo-diagnostics/teo-logcat.txt || true
             adb shell dumpsys activity exit-info com.teo.ai > /tmp/teo-diagnostics/exit-info.txt || true
             adb shell dumpsys activity top > /tmp/teo-diagnostics/activity-top.txt || true
