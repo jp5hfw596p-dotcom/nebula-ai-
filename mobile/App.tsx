@@ -13,6 +13,7 @@ const KEY = {
   bedtime: 'teo.v2.bedtime',
   wake: 'teo.v2.wake',
   history: 'teo.v2.history',
+  approved: 'teo.v2.approved',
   pin: 'teo.v2.parentPin',
 };
 const MORNING = ['Ustlať posteľ', 'Obliecť sa', 'Umyť si tvár', 'Umyť si ruky', 'Umyť si zuby', 'Učesať sa'];
@@ -41,6 +42,7 @@ export default function App() {
   const [pinInput, setPinInput] = useState('');
   const [pinSetup, setPinSetup] = useState(false);
   const [parentOpen, setParentOpen] = useState(false);
+  const [routineApproved, setRoutineApproved] = useState(false);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   const [now, setNow] = useState(new Date());
@@ -53,12 +55,19 @@ export default function App() {
       try {
         const [savedTasks, b, w, v, p, h] = await Promise.all([
           AsyncStorage.getItem(KEY.tasks), AsyncStorage.getItem(KEY.bedtime), AsyncStorage.getItem(KEY.wake),
-          AsyncStorage.getItem(KEY.voice), SecureStore.getItemAsync(KEY.pin), AsyncStorage.getItem(KEY.history),
+          AsyncStorage.getItem(KEY.voice), SecureStore.getItemAsync(KEY.pin), AsyncStorage.getItem(KEY.history), AsyncStorage.getItem(KEY.approved),
         ]);
         if (savedTasks) {
           const parsed = JSON.parse(savedTasks);
-          setTasks(parsed.date === today() ? parsed : { date: today(), morning: [], evening: [] });
+          if (parsed.date === today()) setTasks(parsed);
+          else {
+            const fresh = { date: today(), morning: [], evening: [] };
+            setTasks(fresh);
+            await AsyncStorage.setItem(KEY.tasks, JSON.stringify(fresh));
+            await AsyncStorage.setItem(KEY.approved, 'false');
+          }
         }
+        setRoutineApproved(savedTasks && JSON.parse(savedTasks).date === today() && (await AsyncStorage.getItem(KEY.approved)) === 'true');
         if (b) setBedtime(b);
         if (w) setWake(w);
         if (v !== null) setVoice(v === 'true');
@@ -88,6 +97,12 @@ export default function App() {
     const current = tasks[mode] || [];
     const nextList = current.includes(task) ? current.filter(x => x !== task) : [...current, task];
     await saveTasks({ ...tasks, [mode]: nextList });
+    if (routineApproved) { setRoutineApproved(false); await AsyncStorage.setItem(KEY.approved, 'false'); }
+  }
+  async function approveRoutine() {
+    if (!parentOpen || !allDone) return;
+    try { await AsyncStorage.setItem(KEY.approved, 'true'); setRoutineApproved(true); setError(''); }
+    catch { setError('Nepodarilo sa uložiť potvrdenie rutiny.'); }
   }
   async function saveParentSettings() {
     if (!validTime(bedtime) || !validTime(wake) || bedtime === wake) {
@@ -144,6 +159,8 @@ export default function App() {
             <TextInput value={wake} onChangeText={setWake} placeholder="07:00" placeholderTextColor="#7893a8" style={s.field}/>
             <Pressable style={s.secondary} onPress={() => setVoice(v => !v)}><Text style={s.secondaryText}>HLASOVÉ ODPOVEDE: {voice ? 'ZAPNUTÉ' : 'VYPNUTÉ'}</Text></Pressable>
             <Text style={s.note}>Nočný režim obmedzí aktivity iba v aplikácii TEO. Zatiaľ nezamyká celý telefón ani iné aplikácie.</Text>
+            <Text style={s.note}>Stav rutiny: {routineApproved ? 'RODIČOM POTVRDENÁ' : 'ČAKÁ NA POTVRDENIE'}</Text>
+            {allDone && !routineApproved && <Pressable style={s.primary} onPress={approveRoutine}><Text style={s.primaryText}>POTVRDIŤ RUTINU A ODOMKNÚŤ AKTIVITY</Text></Pressable>}
             <Pressable style={s.primary} onPress={saveParentSettings}><Text style={s.primaryText}>ULOŽIŤ NASTAVENIA</Text></Pressable>
             <Pressable style={s.secondary} onPress={async () => { await SecureStore.deleteItemAsync(KEY.pin); setPin(null); setParentOpen(false); setPinInput(''); }}><Text style={s.secondaryText}>RESETOVAŤ RODIČOVSKÝ PIN</Text></Pressable>
           </>}
@@ -176,15 +193,17 @@ export default function App() {
           </View>
           <View style={s.card}>
             <Text style={s.sectionTitle}>VYBER SI AKTIVITU</Text>
+            {!routineApproved && <Text style={s.note}>Aktivity odomkne rodič po dokončení rutiny a zadaní rodičovského PIN-u.</Text>}
             <View style={s.activities}>
-              {['🎮 Hry', '📖 Rozprávky', '🎨 Kreslenie', '🧠 Učenie', '🦖 Objavovanie', '🎵 Rytmus'].map(x => <Pressable key={x} style={s.activity} onPress={() => setActivity(x)}><Text style={s.activityText}>{x}</Text></Pressable>)}
+              {['🎮 Hry', '📖 Rozprávky', '🎨 Kreslenie', '🧠 Učenie', '🦖 Objavovanie', '🎵 Rytmus'].map(x => <Pressable key={x} disabled={!routineApproved} style={[s.activity, !routineApproved && { opacity: 0.4 }]} onPress={() => setActivity(x)}><Text style={s.activityText}>{routineApproved ? x : '🔒 ' + x}</Text></Pressable>)}
             </View>
-            {!!activity && <View style={s.activityPanel}><Text style={s.note}>{activity}: vyber si tému a porozprávaj sa s Teom.</Text><Pressable onPress={() => setActivity('')}><Text style={s.secondaryText}>ZAVRIEŤ</Text></Pressable></View>}
+            {!!activity && routineApproved && <View style={s.activityPanel}><Text style={s.note}>{activity}: vyber si tému a porozprávaj sa s Teom.</Text><Pressable onPress={() => setActivity('')}><Text style={s.secondaryText}>ZAVRIEŤ</Text></Pressable></View>}
           </View>
           <View style={s.card}>
             <Text style={s.sectionTitle}>POKECÁME SI?</Text>
+            {!routineApproved && <Text style={s.note}>Rozhovor sa sprístupní po rodičovskom potvrdení dennej rutiny.</Text>}
             <View style={s.chatBox}>{chat.slice(-6).map((line, i) => <Text key={i} style={s.chatLine}>{line}</Text>)}</View>
-            <View style={s.composer}><TextInput value={draft} onChangeText={setDraft} placeholder="Napíš Teovi…" placeholderTextColor="#7893a8" style={s.chatInput}/><Pressable onPress={send} style={s.send}><Text style={s.sendText}>➤</Text></Pressable></View>
+            <View style={s.composer}><TextInput value={draft} onChangeText={setDraft} editable={routineApproved} placeholder={routineApproved ? 'Napíš Teovi…' : 'Najprv dokonči rutinu 🔒'} placeholderTextColor="#7893a8" style={s.chatInput}/><Pressable disabled={!routineApproved} onPress={send} style={s.send}><Text style={s.sendText}>➤</Text></Pressable></View>
             <Text style={s.note}>Toto je základný offline prototyp rozhovoru. Plnohodnotný lokálny AI model doplníme po stabilizácii aplikácie.</Text>
           </View>
         </ScrollView>
