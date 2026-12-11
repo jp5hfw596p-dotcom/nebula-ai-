@@ -33,7 +33,7 @@ function isNight(now: Date, bedtime: string, wake: string) {
 export default function App() {
   const [screen, setScreen] = useState<Screen>('home');
   const [mode, setMode] = useState<Mode>('morning');
-  const [tasks, setTasks] = useState<Record<string, string[]>>({ date: today(), morning: [], evening: [] });
+  const [tasks, setTasks] = useState<{ date: string; morning: string[]; evening: string[] }>({ date: today(), morning: [], evening: [] });
   const [bedtime, setBedtime] = useState('20:00');
   const [wake, setWake] = useState('07:00');
   const [voice, setVoice] = useState(true);
@@ -79,7 +79,7 @@ export default function App() {
   const allDone = completed.length === list.length;
   const progress = useMemo(() => Math.round(completed.length / list.length * 100), [completed.length, list.length]);
 
-  async function saveTasks(next: Record<string, string[]>) {
+  async function saveTasks(next: { date: string; morning: string[]; evening: string[] }) {
     setTasks(next);
     await AsyncStorage.setItem(KEY.tasks, JSON.stringify(next));
   }
