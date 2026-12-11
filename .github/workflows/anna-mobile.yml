@@ -63,6 +63,7 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 2048 -cores 2 -skin 720x1280
           disable-animations: true
           script: |
             adb install mobile/android/app/build/outputs/apk/release/app-release.apk
@@ -72,6 +73,7 @@ jobs:
             sleep 25
             adb shell pidof com.teo.ai | tee /tmp/teo-diagnostics/process.txt
             adb shell dumpsys activity activities > /tmp/teo-diagnostics/activities.txt || true
+            adb shell dumpsys meminfo com.teo.ai > /tmp/teo-diagnostics/app-meminfo.txt || true
             adb shell screencap -p /sdcard/teo-screen-25s.png || true
             adb pull /sdcard/teo-screen-25s.png /tmp/teo-diagnostics/teo-screen-25s.png || true
             sleep 30
@@ -79,6 +81,7 @@ jobs:
             adb shell screencap -p /sdcard/teo-screen-55s.png || true
             adb pull /sdcard/teo-screen-55s.png /tmp/teo-diagnostics/teo-screen-55s.png || true
             adb logcat -d -v threadtime > /tmp/teo-diagnostics/teo-logcat.txt || true
+            adb shell dumpsys activity exit-info com.teo.ai > /tmp/teo-diagnostics/exit-info.txt || true
             adb shell dumpsys activity top > /tmp/teo-diagnostics/activity-top.txt || true
             adb shell uiautomator dump /sdcard/teo-ui.xml >/dev/null 2>&1 || true
             adb pull /sdcard/teo-ui.xml /tmp/teo-diagnostics/teo-ui.xml || true
