@@ -67,16 +67,21 @@ jobs:
           script: |
             adb install mobile/android/app/build/outputs/apk/release/app-release.apk
             adb shell monkey -p com.teo.ai 1
-            sleep 15
-            adb shell pidof com.teo.ai
-            adb logcat -d -t 2500 > /tmp/teo-logcat.txt || true
             mkdir -p /tmp/teo-diagnostics
-            cp /tmp/teo-logcat.txt /tmp/teo-diagnostics/teo-logcat.txt || true
-            # Dismiss Android's system-UI ANR dialog if present, then capture the app itself.
-            adb shell input tap 350 910 || true
-            sleep 3
-            adb shell screencap -p /sdcard/teo-screen.png || true
-            adb pull /sdcard/teo-screen.png /tmp/teo-diagnostics/teo-screen.png || true
+            # Give Hermes and native modules extra time on the software-rendered CI emulator.
+            sleep 25
+            adb shell pidof com.teo.ai | tee /tmp/teo-diagnostics/process.txt
+            adb shell dumpsys activity activities > /tmp/teo-diagnostics/activities.txt || true
+            adb shell screencap -p /sdcard/teo-screen-25s.png || true
+            adb pull /sdcard/teo-screen-25s.png /tmp/teo-diagnostics/teo-screen-25s.png || true
+            sleep 30
+            adb shell pidof com.teo.ai | tee -a /tmp/teo-diagnostics/process.txt
+            adb shell screencap -p /sdcard/teo-screen-55s.png || true
+            adb pull /sdcard/teo-screen-55s.png /tmp/teo-diagnostics/teo-screen-55s.png || true
+            adb logcat -d -v threadtime > /tmp/teo-diagnostics/teo-logcat.txt || true
+            adb shell dumpsys activity top > /tmp/teo-diagnostics/activity-top.txt || true
+            adb shell uiautomator dump /sdcard/teo-ui.xml >/dev/null 2>&1 || true
+            adb pull /sdcard/teo-ui.xml /tmp/teo-diagnostics/teo-ui.xml || true
       - name: Upload emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4
