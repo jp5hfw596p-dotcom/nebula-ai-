@@ -78,7 +78,7 @@ jobs:
             adb shell dumpsys package com.teo.ai > /tmp/teo-diagnostics/package-dump.txt || true
             echo "Resolving TEO MAIN/LAUNCHER activity" | tee /tmp/teo-diagnostics/launch.txt
             adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.teo.ai 2>&1 | tee /tmp/teo-diagnostics/launch-candidates.txt
-            COMPONENT=$(grep -oE 'com\\.teo\\.ai/[^[:space:]]+' /tmp/teo-diagnostics/launch-candidates.txt | head -n 1)
+            COMPONENT=$(grep -oE 'com[.]teo[.]ai/[^[:space:]]+' /tmp/teo-diagnostics/launch-candidates.txt | head -n 1)
             echo "Resolved activity: $COMPONENT" | tee -a /tmp/teo-diagnostics/launch.txt
             if [ -n "$COMPONENT" ]; then adb shell am start -W -n "$COMPONENT" 2>&1 | tee -a /tmp/teo-diagnostics/launch.txt; else echo "No launchable activity declared for com.teo.ai" | tee -a /tmp/teo-diagnostics/launch.txt; fi
             # Give Hermes and native modules time to initialize on the CI emulator.
