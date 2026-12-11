@@ -18,7 +18,8 @@
     "expo-speech": "~13.1.7",
     "expo-secure-store": "~14.2.3",
     "expo-file-system": "~18.1.11",
-    "expo-asset": "~11.1.5"
+    "expo-asset": "~11.1.5",
+    "llama.rn": "0.13.0-rc.13"
   },
   "devDependencies": {
     "@types/react": "~19.0.10",
