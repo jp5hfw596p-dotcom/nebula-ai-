@@ -56,7 +56,6 @@ export default function App() {
   const [apiToken, setApiToken] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
-  const [setupKey, setSetupKey] = useState('');
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [registrationEnabled, setRegistrationEnabled] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -151,15 +150,15 @@ export default function App() {
     } catch { setError('Bezpečné uloženie PIN-u zlyhalo.'); }
   }
   async function authenticate() {
-    if (!authEmail.trim() || authPassword.length < 10 || (authMode === 'register' && setupKey.length < 16)) {
-      setAuthMessage(authMode === 'register' ? 'Vyplň e-mail, heslo (aspoň 10 znakov) a nastavovací kľúč.' : 'Vyplň e-mail a heslo (aspoň 10 znakov).');
+    if (!authEmail.trim() || authPassword.length < 10) {
+      setAuthMessage('Vyplň e-mail a heslo (aspoň 10 znakov).');
       return;
     }
     setAuthBusy(true); setAuthMessage('');
     try {
       const endpoint = authMode === 'register' ? '/api/register' : '/api/login';
       const body = authMode === 'register'
-        ? { email: authEmail.trim(), password: authPassword, setup_key: setupKey }
+        ? { email: authEmail.trim(), password: authPassword }
         : { email: authEmail.trim(), password: authPassword };
       const response = await fetch(API_BASE + endpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -167,7 +166,7 @@ export default function App() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || 'Prihlásenie sa nepodarilo.');
       await SecureStore.setItemAsync(KEY.apiToken, data.access_token);
-      setApiToken(data.access_token); setAuthPassword(''); setSetupKey('');
+      setApiToken(data.access_token); setAuthPassword('');
       setAuthMessage('Účet je pripojený. TEO používa zabezpečené cloudové pripojenie.');
     } catch (e) { setAuthMessage(e instanceof Error ? e.message : 'Chyba pripojenia.'); }
     finally { setAuthBusy(false); }
@@ -287,8 +286,7 @@ export default function App() {
               </View>
               <TextInput value={authEmail} onChangeText={setAuthEmail} autoCapitalize="none" keyboardType="email-address" placeholder="E-mail" placeholderTextColor="#7893a8" style={s.field}/>
               <TextInput value={authPassword} onChangeText={setAuthPassword} secureTextEntry placeholder="Heslo (min. 10 znakov)" placeholderTextColor="#7893a8" style={s.field}/>
-              {authMode === 'register' && <TextInput value={setupKey} onChangeText={setSetupKey} secureTextEntry placeholder="Súkromný nastavovací kľúč" placeholderTextColor="#7893a8" style={s.field}/>}
-              {authMode === 'register' && !registrationEnabled && <Text style={s.note}>Registrácia zatiaľ nie je otvorená. Správca musí nastaviť NEBULA_SETUP_KEY v Railway.</Text>}
+              {authMode === 'register' && !registrationEnabled && <Text style={s.note}>Registrácia je dostupná najviac pre dva účty.</Text>}
               <Pressable disabled={authBusy || (authMode === 'register' && !registrationEnabled)} style={[s.primary, (authBusy || (authMode === 'register' && !registrationEnabled)) && { opacity: 0.5 }]} onPress={authenticate}><Text style={s.primaryText}>{authBusy ? 'ČAKAJ…' : authMode === 'register' ? 'VYTVORIŤ ÚČET' : 'PRIHLÁSIŤ SA'}</Text></Pressable>
             </> : <>
               <View style={s.progressRow}><Text style={s.note}>TEO AI • CLOUD PRIPOJENÝ</Text><Pressable onPress={logoutCloud}><Text style={s.secondaryText}>ODHLÁSIŤ</Text></Pressable></View>
