@@ -60,8 +60,7 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 34
-          target: google_apis
+          api-level: 35
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 4096 -cores 4 -skin 480x800
@@ -71,8 +70,8 @@ jobs:
             mkdir -p /tmp/teo-diagnostics
             # Keep readiness state and both polling loops in one shell: emulator-runner starts a shell per script line.
             BOOTED=0; PACKAGE_READY=0; for i in $(seq 1 60); do BOOTED=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | tr -d '[:space:]'); [ "$BOOTED" = "1" ] && break; sleep 2; done; for i in $(seq 1 45); do adb shell cmd package list packages >/dev/null 2>&1 && PACKAGE_READY=1 && break; sleep 2; done; echo "boot_completed=$BOOTED package_manager=$PACKAGE_READY" | tee /tmp/teo-diagnostics/emulator-readiness.txt; if [ "$BOOTED" != "1" ] || [ "$PACKAGE_READY" != "1" ]; then adb shell getprop > /tmp/teo-diagnostics/getprop.txt 2>&1 || true; adb shell service list > /tmp/teo-diagnostics/services.txt 2>&1 || true; adb logcat -d -v threadtime > /tmp/teo-diagnostics/teo-logcat.txt 2>&1 || true; adb exec-out screencap -p > /tmp/teo-diagnostics/emulator-before-install.png 2>/dev/null || true; exit 1; fi
-            # Android 15 images showed repeated system-service startup ANRs; use API 34 and allow services to settle before installing the app.
-            sleep 45
+            # Allow Android services to settle after the emulator reports a completed boot.
+            sleep 30
             adb shell getprop sys.boot_completed | tr -d "\\r" | grep -q "^1$"
             adb logcat -d -v threadtime > /tmp/teo-diagnostics/preinstall-logcat.txt 2>&1 || true
             adb install mobile/android/app/build/outputs/apk/release/app-release.apk
