@@ -16,8 +16,18 @@
       "usesCleartextTraffic": false,
       "permissions": [
         "INTERNET"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./teo-ai-icon.jpg",
+        "backgroundColor": "#07111f"
+      }
     },
-    "plugins": []
+    "plugins": [],
+    "icon": "./teo-ai-icon.jpg",
+    "splash": {
+      "image": "./teo-ai-icon.jpg",
+      "resizeMode": "contain",
+      "backgroundColor": "#07111f"
+    }
   }
 }
