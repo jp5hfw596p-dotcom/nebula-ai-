@@ -180,8 +180,8 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiToken },
         body: JSON.stringify({ messages: history.filter(x => x.startsWith('TY: ') || x.startsWith('TEO: ')).map(x => ({
-          role: x.startsWith('TY: ') ? 'user' : 'assistant', content: x.slice(5),
-        })).concat([{ role: 'user', content: q }]).slice(-40) }),
+          role: x.startsWith('TY: ') ? 'user' : 'assistant', content: x.slice(x.startsWith('TY: ') ? 4 : 5),
+        })).slice(-40) }),
       });
       const data = await response.json();
       if (response.status === 401) {
