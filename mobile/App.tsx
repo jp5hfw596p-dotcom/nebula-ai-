@@ -7,7 +7,9 @@ import * as Speech from 'expo-speech';
 
 type Mode = 'morning' | 'evening';
 type Screen = 'home' | 'parent';
+const API_BASE = 'https://teo-ai-backend-production.up.railway.app';
 const KEY = {
+  apiToken: 'teo.v2.apiToken',
   tasks: 'teo.v2.tasks',
   voice: 'teo.v2.voice',
   bedtime: 'teo.v2.bedtime',
@@ -49,6 +51,14 @@ export default function App() {
   const [draft, setDraft] = useState('');
   const [chat, setChat] = useState<string[]>(['Ahoj! Ja som TEO. Čo dnes spolu objavíme?']);
   const [activity, setActivity] = useState('');
+  const [apiToken, setApiToken] = useState<string | null>(null);
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [setupKey, setSetupKey] = useState('');
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [registrationEnabled, setRegistrationEnabled] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMessage, setAuthMessage] = useState('');
 
   useEffect(() => {
     (async () => {
@@ -75,6 +85,22 @@ export default function App() {
         if (h) setChat(JSON.parse(h));
       } catch { setError('Niektoré nastavenia sa nepodarilo načítať.'); }
       finally { setReady(true); }
+    })();
+  }, []);
+  useEffect(() => {
+    (async () => {
+      try {
+        const [savedToken, status] = await Promise.all([
+          SecureStore.getItemAsync(KEY.apiToken),
+          fetch(API_BASE + '/api/registration-status').then(r => r.json()),
+        ]);
+        setRegistrationEnabled(Boolean(status.enabled));
+        if (savedToken) {
+          const check = await fetch(API_BASE + '/api/me', { headers: { Authorization: 'Bearer ' + savedToken } });
+          if (check.ok) setApiToken(savedToken);
+          else await SecureStore.deleteItemAsync(KEY.apiToken);
+        }
+      } catch { setAuthMessage('Cloudové pripojenie zatiaľ nie je dostupné. Skús to znova.'); }
     })();
   }, []);
   useEffect(() => {
@@ -122,17 +148,60 @@ export default function App() {
       setParentOpen(true); setPinInput(''); setError('');
     } catch { setError('Bezpečné uloženie PIN-u zlyhalo.'); }
   }
-  function send() {
+  async function authenticate() {
+    if (!authEmail.trim() || authPassword.length < 10 || (authMode === 'register' && setupKey.length < 16)) {
+      setAuthMessage(authMode === 'register' ? 'Vyplň e-mail, heslo (aspoň 10 znakov) a nastavovací kľúč.' : 'Vyplň e-mail a heslo (aspoň 10 znakov).');
+      return;
+    }
+    setAuthBusy(true); setAuthMessage('');
+    try {
+      const endpoint = authMode === 'register' ? '/api/register' : '/api/login';
+      const body = authMode === 'register'
+        ? { email: authEmail.trim(), password: authPassword, setup_key: setupKey }
+        : { email: authEmail.trim(), password: authPassword };
+      const response = await fetch(API_BASE + endpoint, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Prihlásenie sa nepodarilo.');
+      await SecureStore.setItemAsync(KEY.apiToken, data.access_token);
+      setApiToken(data.access_token); setAuthPassword(''); setSetupKey('');
+      setAuthMessage('Účet je pripojený. TEO používa zabezpečené cloudové pripojenie.');
+    } catch (e) { setAuthMessage(e instanceof Error ? e.message : 'Chyba pripojenia.'); }
+    finally { setAuthBusy(false); }
+  }
+  async function send() {
     const q = draft.trim();
-    if (!q) return;
-    const answer = /ahoj|hello/i.test(q) ? 'Ahoj! Teším sa, že sa spolu hráme. 😊' :
-      /farb|color/i.test(q) ? 'Skús nájsť niečo modré, niečo žlté a niečo červené. Ktorú farbu máš najradšej?' :
-      /zvier|animal|pes|mačk/i.test(q) ? 'Zvieratá sú zaujímavé! Vieš, aký zvuk robí lev?' :
-      'To je zaujímavá otázka! Skús mi o tom povedať ešte trochu viac. Ak potrebuješ pomoc alebo sa necítiš bezpečne, zavolaj rodiča.';
-    const next = [...chat, 'TY: ' + q, 'TEO: ' + answer].slice(-30);
-    setChat(next); setDraft('');
-    AsyncStorage.setItem(KEY.history, JSON.stringify(next)).catch(() => {});
-    if (voice) { Speech.stop(); Speech.speak(answer, { language: /[áäčďéíĺľňóôŕšťúýž]/i.test(answer) ? 'sk-SK' : 'en-IE', rate: 0.9 }); }
+    if (!q || !apiToken || authBusy) return;
+    const history = [...chat, 'TY: ' + q].slice(-30);
+    setChat(history); setDraft(''); setAuthBusy(true); setAuthMessage('');
+    try {
+      const response = await fetch(API_BASE + '/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiToken },
+        body: JSON.stringify({ messages: history.filter(x => x.startsWith('TY: ') || x.startsWith('TEO: ')).map(x => ({
+          role: x.startsWith('TY: ') ? 'user' : 'assistant', content: x.slice(5),
+        })).concat([{ role: 'user', content: q }]).slice(-40) }),
+      });
+      const data = await response.json();
+      if (response.status === 401) {
+        await SecureStore.deleteItemAsync(KEY.apiToken); setApiToken(null);
+        throw new Error('Relácia vypršala. Prihlás sa znova.');
+      }
+      if (!response.ok) throw new Error(data.detail || 'TEO momentálne neodpovedá.');
+      const answer = String(data.reply || 'TEO nevrátil odpoveď.');
+      const next = [...history, 'TEO: ' + answer].slice(-30);
+      setChat(next); await AsyncStorage.setItem(KEY.history, JSON.stringify(next));
+      if (voice) { Speech.stop(); Speech.speak(answer, { language: 'sk-SK', rate: 0.9 }); }
+    } catch (e) { setAuthMessage(e instanceof Error ? e.message : 'Chyba spojenia s TEO.'); }
+    finally { setAuthBusy(false); }
+  }
+  async function logoutCloud() {
+    if (apiToken) {
+      try { await fetch(API_BASE + '/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + apiToken } }); } catch {}
+    }
+    await SecureStore.deleteItemAsync(KEY.apiToken);
+    setApiToken(null); setAuthMessage('Odhlásený z cloudového účtu.');
   }
   const openParent = () => { setScreen('parent'); setParentOpen(false); setPinInput(''); setError(''); };
 
@@ -202,9 +271,23 @@ export default function App() {
           <View style={s.card}>
             <Text style={s.sectionTitle}>POKECÁME SI?</Text>
             {!routineApproved && <Text style={s.note}>Rozhovor sa sprístupní po rodičovskom potvrdení dennej rutiny.</Text>}
-            <View style={s.chatBox}>{chat.slice(-6).map((line, i) => <Text key={i} style={s.chatLine}>{line}</Text>)}</View>
-            <View style={s.composer}><TextInput value={draft} onChangeText={setDraft} editable={routineApproved} placeholder={routineApproved ? 'Napíš Teovi…' : 'Najprv dokonči rutinu 🔒'} placeholderTextColor="#7893a8" style={s.chatInput}/><Pressable disabled={!routineApproved} onPress={send} style={s.send}><Text style={s.sendText}>➤</Text></Pressable></View>
-            <Text style={s.note}>Toto je základný offline prototyp rozhovoru. Plnohodnotný lokálny AI model doplníme po stabilizácii aplikácie.</Text>
+            {!apiToken ? <>
+              <Text style={s.note}>Pre AI rozhovor sa pripoj k zabezpečenému účtu TEO cez cloud.</Text>
+              <View style={s.tabs}>
+                <Pressable onPress={() => { setAuthMode('login'); setAuthMessage(''); }} style={[s.tab, authMode === 'login' && s.tabActive]}><Text style={s.tabText}>PRIHLÁSENIE</Text></Pressable>
+                <Pressable onPress={() => { setAuthMode('register'); setAuthMessage(''); }} style={[s.tab, authMode === 'register' && s.tabActive]}><Text style={s.tabText}>REGISTRÁCIA</Text></Pressable>
+              </View>
+              <TextInput value={authEmail} onChangeText={setAuthEmail} autoCapitalize="none" keyboardType="email-address" placeholder="E-mail" placeholderTextColor="#7893a8" style={s.field}/>
+              <TextInput value={authPassword} onChangeText={setAuthPassword} secureTextEntry placeholder="Heslo (min. 10 znakov)" placeholderTextColor="#7893a8" style={s.field}/>
+              {authMode === 'register' && <TextInput value={setupKey} onChangeText={setSetupKey} secureTextEntry placeholder="Súkromný nastavovací kľúč" placeholderTextColor="#7893a8" style={s.field}/>}
+              {authMode === 'register' && !registrationEnabled && <Text style={s.note}>Registrácia zatiaľ nie je otvorená. Správca musí nastaviť NEBULA_SETUP_KEY v Railway.</Text>}
+              <Pressable disabled={authBusy || (authMode === 'register' && !registrationEnabled)} style={[s.primary, (authBusy || (authMode === 'register' && !registrationEnabled)) && { opacity: 0.5 }]} onPress={authenticate}><Text style={s.primaryText}>{authBusy ? 'ČAKAJ…' : authMode === 'register' ? 'VYTVORIŤ ÚČET' : 'PRIHLÁSIŤ SA'}</Text></Pressable>
+            </> : <>
+              <View style={s.progressRow}><Text style={s.note}>TEO AI • CLOUD PRIPOJENÝ</Text><Pressable onPress={logoutCloud}><Text style={s.secondaryText}>ODHLÁSIŤ</Text></Pressable></View>
+              <View style={s.chatBox}>{chat.slice(-6).map((line, i) => <Text key={i} style={s.chatLine}>{line}</Text>)}</View>
+              <View style={s.composer}><TextInput value={draft} onChangeText={setDraft} editable={routineApproved && !authBusy} placeholder={routineApproved ? 'Napíš Teovi…' : 'Najprv dokonči rutinu 🔒'} placeholderTextColor="#7893a8" style={s.chatInput}/><Pressable disabled={!routineApproved || authBusy} onPress={send} style={s.send}><Text style={s.sendText}>➤</Text></Pressable></View>
+            </>}
+            {!!authMessage && <Text style={s.note}>{authMessage}</Text>}
           </View>
         </ScrollView>
       )}
