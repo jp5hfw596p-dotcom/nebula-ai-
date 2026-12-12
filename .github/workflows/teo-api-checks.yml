@@ -1,0 +1,43 @@
+name: TEO API checks
+
+on:
+  push:
+    branches: [teo-ai]
+    paths:
+      - 'app.py'
+      - 'requirements.txt'
+      - 'tests/**'
+      - '.github/workflows/teo-api-checks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  api-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: teo-ai
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install -r requirements.txt httpx
+      - name: Compile Python
+        run: python -m compileall -q app.py tests
+      - name: Run API tests
+        run: python -m unittest discover -s tests -v
+      - name: Check health and protected endpoints
+        run: |
+          python - <<'PY'
+          from fastapi.testclient import TestClient
+          from app import app
+          with TestClient(app) as client:
+              assert client.get('/api/health').status_code == 200
+              assert client.get('/api/registration-status').status_code == 200
+              assert client.post('/api/chat', json={'messages':[{'role':'user','content':'test'}]}).status_code == 401
+          print('TEO API smoke checks passed.')
+          PY
