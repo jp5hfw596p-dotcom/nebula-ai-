@@ -83,7 +83,6 @@ jobs:
             # Each emulator-runner script line runs in a separate shell, so keep the component literal here.
             echo "Using manifest-verified activity: com.teo.ai/.MainActivity" | tee -a /tmp/teo-diagnostics/launch.txt
             adb shell am start -W -n "com.teo.ai/.MainActivity" 2>&1 | tee -a /tmp/teo-diagnostics/launch.txt
-            adb shell monkey -p com.teo.ai -c android.intent.category.LAUNCHER 1 2>&1 | tee -a /tmp/teo-diagnostics/launch.txt
             # Give Hermes and native modules time to initialize on the CI emulator.
             sleep 30
             adb shell pidof com.teo.ai | tee /tmp/teo-diagnostics/process.txt
@@ -98,12 +97,23 @@ jobs:
             adb logcat -d -v threadtime > /tmp/teo-diagnostics/teo-logcat.txt || true
             adb shell dumpsys activity exit-info com.teo.ai > /tmp/teo-diagnostics/exit-info.txt || true
             adb shell dumpsys activity top > /tmp/teo-diagnostics/activity-top.txt || true
-            adb shell uiautomator dump /sdcard/teo-ui.xml >/dev/null 2>&1 || true
-            adb pull /sdcard/teo-ui.xml /tmp/teo-diagnostics/teo-ui.xml || true
-            # Fail only on TEO startup failure; unrelated Android system-service ANRs are recorded but are not app failures.
+            # Capture the actual foreground UI; retry because UIAutomator can start slowly on CI.
+            UI_DUMP_OK=0
+            for attempt in 1 2 3; do
+              if adb shell uiautomator dump --compressed /sdcard/teo-ui.xml > /tmp/teo-diagnostics/uiautomator.txt 2>&1 && adb pull /sdcard/teo-ui.xml /tmp/teo-diagnostics/teo-ui.xml >> /tmp/teo-diagnostics/uiautomator.txt 2>&1 && test -s /tmp/teo-diagnostics/teo-ui.xml; then UI_DUMP_OK=1; break; fi
+              sleep 3
+            done
+            adb shell dumpsys window windows > /tmp/teo-diagnostics/window-windows.txt 2>&1 || true
+            # Fail on a visible Android "not responding" dialog instead of reporting a false-green app launch.
+            if grep -Eiq "System UI isn't responding|isn't responding|is not responding" /tmp/teo-diagnostics/teo-ui.xml /tmp/teo-diagnostics/window-windows.txt 2>/dev/null; then
+              echo 'Android system ANR dialog is visible over TEO; emulator UI test is not clean.'
+              exit 1
+            fi
+            # Fail only on TEO startup failure or a failed UI capture; unrelated logcat ANRs remain diagnostic evidence.
             test -s /tmp/teo-diagnostics/process.txt
             grep -q . /tmp/teo-diagnostics/process.txt
             test -s /tmp/teo-diagnostics/teo-screen-50s.png
+            test "$UI_DUMP_OK" = "1"
             if grep -Eq 'FATAL EXCEPTION.*com\\.teo\\.ai|Process: com\\.teo\\.ai' /tmp/teo-diagnostics/teo-logcat.txt; then echo 'TEO process reported a fatal exception.'; exit 1; fi
       - name: Upload emulator diagnostics
         if: always()
