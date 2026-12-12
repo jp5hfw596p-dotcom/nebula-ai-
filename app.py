@@ -119,7 +119,7 @@ class Credentials(BaseModel):
 
 
 class RegistrationCredentials(Credentials):
-    setup_key: str = Field(min_length=16, max_length=256)
+    pass
 
 
 class Message(BaseModel):
@@ -159,14 +159,11 @@ def health():
 def registration_status():
     with db() as con:
         count = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-    return {"enabled": count == 0 and bool(os.getenv("NEBULA_SETUP_KEY"))}
+    return {"enabled": count < 2, "remaining": max(0, 2 - count)}
 
 
 @app.post("/api/register")
 def register(data: RegistrationCredentials, response: Response):
-    setup_key = os.getenv("NEBULA_SETUP_KEY", "")
-    if not setup_key or not hmac.compare_digest(data.setup_key, setup_key):
-        raise HTTPException(status_code=403, detail="Registrácia je uzamknutá. Skontroluj súkromný nastavovací kľúč.")
     email = data.email.strip().lower()
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise HTTPException(status_code=400, detail="Zadaj platnú e-mailovú adresu.")
@@ -176,8 +173,8 @@ def register(data: RegistrationCredentials, response: Response):
         with db() as con:
             con.execute("BEGIN IMMEDIATE")
             count = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-            if count > 0:
-                raise HTTPException(status_code=403, detail="Registrácia je už uzamknutá. NEBULA AI je nastavená pre jedného používateľa.")
+            if count >= 2:
+                raise HTTPException(status_code=403, detail="Registrácia je uzamknutá. TEO AI už má maximálny počet dvoch účtov.")
             cursor = con.execute(
                 "INSERT INTO users(email,password_hash,salt,created_at) VALUES(?,?,?,?)",
                 (email, password_hash, salt.hex(), datetime.now(timezone.utc).isoformat()),
