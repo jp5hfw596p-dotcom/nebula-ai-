@@ -36,7 +36,9 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+STATIC_DIR = BASE_DIR / "static"
+if STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 def db():
@@ -133,7 +135,10 @@ class ChatRequest(BaseModel):
 
 @app.get("/")
 def home():
-    return FileResponse(BASE_DIR / "static" / "index.html")
+    index_file = STATIC_DIR / "index.html"
+    if index_file.is_file():
+        return FileResponse(index_file)
+    return {"name": "NEBULA AI", "status": "ok", "api_docs": "/docs"}
 
 
 @app.get("/manifest.webmanifest")
