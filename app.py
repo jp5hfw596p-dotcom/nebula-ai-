@@ -93,10 +93,13 @@ def issue_session(response: Response, user_id: int):
         "nebula_session", token, httponly=True, secure=COOKIE_SECURE,
         samesite="lax", max_age=SESSION_DAYS * 86400, path="/"
     )
+    return token
 
 
 def current_user(request: Request):
-    token = request.cookies.get("nebula_session")
+    authorization = request.headers.get("authorization", "")
+    bearer = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    token = bearer or request.cookies.get("nebula_session")
     if not token:
         raise HTTPException(status_code=401, detail="Prihlás sa do NEBULA AI.")
     with db() as con:
@@ -116,7 +119,7 @@ class Credentials(BaseModel):
 
 
 class RegistrationCredentials(Credentials):
-    setup_key: str = Field(min_length=16, max_length=256)
+    pass
 
 
 class Message(BaseModel):
@@ -152,14 +155,11 @@ def health():
 def registration_status():
     with db() as con:
         count = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-    return {"enabled": count == 0 and bool(os.getenv("NEBULA_SETUP_KEY"))}
+    return {"enabled": count < 4, "remaining": max(0, 4 - count)}
 
 
 @app.post("/api/register")
 def register(data: RegistrationCredentials, response: Response):
-    setup_key = os.getenv("NEBULA_SETUP_KEY", "")
-    if not setup_key or not hmac.compare_digest(data.setup_key, setup_key):
-        raise HTTPException(status_code=403, detail="Registrácia je uzamknutá. Skontroluj súkromný nastavovací kľúč.")
     email = data.email.strip().lower()
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise HTTPException(status_code=400, detail="Zadaj platnú e-mailovú adresu.")
@@ -169,8 +169,8 @@ def register(data: RegistrationCredentials, response: Response):
         with db() as con:
             con.execute("BEGIN IMMEDIATE")
             count = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-            if count > 0:
-                raise HTTPException(status_code=403, detail="Registrácia je už uzamknutá. NEBULA AI je nastavená pre jedného používateľa.")
+            if count >= 4:
+                raise HTTPException(status_code=403, detail="Registrácia je uzamknutá. TEO AI už má maximálny počet štyroch účtov.")
             cursor = con.execute(
                 "INSERT INTO users(email,password_hash,salt,created_at) VALUES(?,?,?,?)",
                 (email, password_hash, salt.hex(), datetime.now(timezone.utc).isoformat()),
@@ -178,8 +178,8 @@ def register(data: RegistrationCredentials, response: Response):
             user_id = cursor.lastrowid
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=409, detail="Účet s týmto e-mailom už existuje.")
-    issue_session(response, user_id)
-    return {"user": {"email": email}}
+    access_token = issue_session(response, user_id)
+    return {"user": {"email": email}, "access_token": access_token}
 
 
 @app.post("/api/login")
@@ -192,8 +192,8 @@ def login(data: Credentials, response: Response):
     expected = hash_password(data.password, bytes.fromhex(row["salt"]))
     if not hmac.compare_digest(expected, row["password_hash"]):
         raise HTTPException(status_code=401, detail="Nesprávny e-mail alebo heslo.")
-    issue_session(response, row["id"])
-    return {"user": {"email": row["email"]}}
+    access_token = issue_session(response, row["id"])
+    return {"user": {"email": row["email"]}, "access_token": access_token}
 
 
 @app.get("/api/me")
@@ -204,7 +204,9 @@ def me(request: Request):
 
 @app.post("/api/logout")
 def logout(request: Request, response: Response):
-    token = request.cookies.get("nebula_session")
+    authorization = request.headers.get("authorization", "")
+    bearer = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    token = bearer or request.cookies.get("nebula_session")
     if token:
         with db() as con:
             con.execute("DELETE FROM sessions WHERE token_hash = ?", (token_digest(token),))
