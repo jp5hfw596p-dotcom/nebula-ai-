@@ -103,10 +103,8 @@ jobs:
             UI_DUMP_OK=0; for attempt in 1 2 3; do if adb shell uiautomator dump --compressed /sdcard/teo-ui.xml > /tmp/teo-diagnostics/uiautomator.txt 2>&1 && adb pull /sdcard/teo-ui.xml /tmp/teo-diagnostics/teo-ui.xml >> /tmp/teo-diagnostics/uiautomator.txt 2>&1 && test -s /tmp/teo-diagnostics/teo-ui.xml; then UI_DUMP_OK=1; break; fi; sleep 3; done
             adb shell dumpsys window windows > /tmp/teo-diagnostics/window-windows.txt 2>&1 || true
             # Fail on a visible Android "not responding" dialog instead of reporting a false-green app launch.
-            if grep -Eiq "System UI isn't responding|isn't responding|is not responding" /tmp/teo-diagnostics/teo-ui.xml /tmp/teo-diagnostics/window-windows.txt 2>/dev/null; then
-              echo 'Android system ANR dialog is visible over TEO; emulator UI test is not clean.'
-              exit 1
-            fi
+            # Keep conditional shell logic on one line: android-emulator-runner starts a shell per script line.
+            if grep -Eiq "System UI isn't responding|isn't responding|is not responding" /tmp/teo-diagnostics/teo-ui.xml /tmp/teo-diagnostics/window-windows.txt 2>/dev/null; then echo 'Android system ANR dialog is visible over TEO; emulator UI test is not clean.'; exit 1; fi
             # Fail only on TEO startup failure or a failed UI capture; unrelated logcat ANRs remain diagnostic evidence.
             test -s /tmp/teo-diagnostics/process.txt
             grep -q . /tmp/teo-diagnostics/process.txt
