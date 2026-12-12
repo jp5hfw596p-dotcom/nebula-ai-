@@ -18,14 +18,14 @@
         "INTERNET"
       ],
       "adaptiveIcon": {
-        "foregroundImage": "./teo-ai-icon.jpg",
+        "foregroundImage": "./teo-ai-icon.png",
         "backgroundColor": "#07111f"
       }
     },
     "plugins": [],
-    "icon": "./teo-ai-icon.jpg",
+    "icon": "./teo-ai-icon.png",
     "splash": {
-      "image": "./teo-ai-icon.jpg",
+      "image": "./teo-ai-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#07111f"
     }
