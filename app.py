@@ -93,10 +93,13 @@ def issue_session(response: Response, user_id: int):
         "nebula_session", token, httponly=True, secure=COOKIE_SECURE,
         samesite="lax", max_age=SESSION_DAYS * 86400, path="/"
     )
+    return token
 
 
 def current_user(request: Request):
-    token = request.cookies.get("nebula_session")
+    authorization = request.headers.get("authorization", "")
+    bearer = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    token = bearer or request.cookies.get("nebula_session")
     if not token:
         raise HTTPException(status_code=401, detail="Prihlás sa do NEBULA AI.")
     with db() as con:
@@ -182,8 +185,8 @@ def register(data: RegistrationCredentials, response: Response):
             user_id = cursor.lastrowid
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=409, detail="Účet s týmto e-mailom už existuje.")
-    issue_session(response, user_id)
-    return {"user": {"email": email}}
+    access_token = issue_session(response, user_id)
+    return {"user": {"email": email}, "access_token": access_token}
 
 
 @app.post("/api/login")
@@ -196,8 +199,8 @@ def login(data: Credentials, response: Response):
     expected = hash_password(data.password, bytes.fromhex(row["salt"]))
     if not hmac.compare_digest(expected, row["password_hash"]):
         raise HTTPException(status_code=401, detail="Nesprávny e-mail alebo heslo.")
-    issue_session(response, row["id"])
-    return {"user": {"email": row["email"]}}
+    access_token = issue_session(response, row["id"])
+    return {"user": {"email": row["email"]}, "access_token": access_token}
 
 
 @app.get("/api/me")
@@ -208,7 +211,9 @@ def me(request: Request):
 
 @app.post("/api/logout")
 def logout(request: Request, response: Response):
-    token = request.cookies.get("nebula_session")
+    authorization = request.headers.get("authorization", "")
+    bearer = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    token = bearer or request.cookies.get("nebula_session")
     if token:
         with db() as con:
             con.execute("DELETE FROM sessions WHERE token_hash = ?", (token_digest(token),))
