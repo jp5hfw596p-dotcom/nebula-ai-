@@ -267,7 +267,7 @@ export default function App() {
               return <Pressable key={task} onPress={() => toggleTask(task)} style={s.task}><View style={[s.check, done && s.checked]}><Text style={s.checkText}>{done ? '✓' : ''}</Text></View><Text style={[s.taskText, done && s.doneText]}>{task}</Text></Pressable>;
             })}
             {allDone && <Text style={s.success}>✓ Výborne! Túto časť rutiny máš hotovú.</Text>}
-          </View>
+          </View>}
           {mainView === 'activities' && <View style={s.card}>
             <Text style={s.sectionTitle}>VYBER SI AKTIVITU</Text>
             {!routineApproved && <Text style={s.note}>Aktivity odomkne rodič po dokončení rutiny a zadaní rodičovského PIN-u.</Text>}
@@ -275,7 +275,7 @@ export default function App() {
               {['🎮 Hry', '📖 Rozprávky', '🎨 Kreslenie', '🧠 Učenie', '🦖 Objavovanie', '🎵 Rytmus'].map(x => <Pressable key={x} disabled={!routineApproved} style={[s.activity, !routineApproved && { opacity: 0.4 }]} onPress={() => setActivity(x)}><Text style={s.activityText}>{routineApproved ? x : '🔒 ' + x}</Text></Pressable>)}
             </View>
             {!!activity && routineApproved && <View style={s.activityPanel}><Text style={s.note}>{activity}: vyber si tému a porozprávaj sa s Teom.</Text><Pressable onPress={() => setActivity('')}><Text style={s.secondaryText}>ZAVRIEŤ</Text></Pressable></View>}
-          </View>
+          </View>}
           {(mainView === 'chat' || mainView === 'home') && <View style={s.card}>
             <Text style={s.sectionTitle}>POKECÁME SI?</Text>
             {!routineApproved && <Text style={s.note}>Rozhovor sa sprístupní po rodičovskom potvrdení dennej rutiny.</Text>}
@@ -296,8 +296,6 @@ export default function App() {
               <View style={s.composer}><TextInput value={draft} onChangeText={setDraft} editable={routineApproved && !authBusy} placeholder={routineApproved ? 'Napíš Teovi…' : 'Najprv dokonči rutinu 🔒'} placeholderTextColor="#7893a8" style={s.chatInput}/><Pressable disabled={!routineApproved || authBusy} onPress={send} style={s.send}><Text style={s.sendText}>➤</Text></Pressable></View>
             </>}
             {!!authMessage && <Text style={s.note}>{authMessage}</Text>}
-          </View>}
-          </View>}
           </View>}
         </ScrollView>
       )}
