@@ -69,26 +69,13 @@ jobs:
           script: |
             adb wait-for-device
             mkdir -p /tmp/teo-diagnostics
-            # Wait for Android boot and Package Manager itself; sys.boot_completed alone is insufficient.
+            # Wait for Android boot and Package Manager; emulator-runner executes script lines in separate shells.
             BOOTED=0
-            for i in $(seq 1 60); do
-              BOOTED=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | tr -d '[:space:]')
-              [ "$BOOTED" = "1" ] && break
-              sleep 2
-            done
+            for i in $(seq 1 60); do BOOTED=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | tr -d '[:space:]'); [ "$BOOTED" = "1" ] && break; sleep 2; done
             PACKAGE_READY=0
-            for i in $(seq 1 45); do
-              if adb shell cmd package list packages >/dev/null 2>&1; then PACKAGE_READY=1; break; fi
-              sleep 2
-            done
-            if [ "$BOOTED" != "1" ] || [ "$PACKAGE_READY" != "1" ]; then
-              echo "Android emulator did not become ready (boot_completed=$BOOTED package_manager=$PACKAGE_READY)." | tee /tmp/teo-diagnostics/emulator-readiness.txt
-              adb shell getprop > /tmp/teo-diagnostics/getprop.txt 2>&1 || true
-              adb shell service list > /tmp/teo-diagnostics/services.txt 2>&1 || true
-              adb logcat -d -v threadtime > /tmp/teo-diagnostics/teo-logcat.txt 2>&1 || true
-              adb exec-out screencap -p > /tmp/teo-diagnostics/emulator-before-install.png 2>/dev/null || true
-              exit 1
-            fi
+            for i in $(seq 1 45); do adb shell cmd package list packages >/dev/null 2>&1 && PACKAGE_READY=1 && break; sleep 2; done
+            echo "boot_completed=$BOOTED package_manager=$PACKAGE_READY" | tee /tmp/teo-diagnostics/emulator-readiness.txt
+            if [ "$BOOTED" != "1" ] || [ "$PACKAGE_READY" != "1" ]; then adb shell getprop > /tmp/teo-diagnostics/getprop.txt 2>&1 || true; adb shell service list > /tmp/teo-diagnostics/services.txt 2>&1 || true; adb logcat -d -v threadtime > /tmp/teo-diagnostics/teo-logcat.txt 2>&1 || true; adb exec-out screencap -p > /tmp/teo-diagnostics/emulator-before-install.png 2>/dev/null || true; exit 1; fi
             adb logcat -d -v threadtime > /tmp/teo-diagnostics/preinstall-logcat.txt 2>&1 || true
             adb install mobile/android/app/build/outputs/apk/release/app-release.apk
             adb shell pm path com.teo.ai | tee /tmp/teo-diagnostics/package-path.txt
