@@ -102,7 +102,7 @@ jobs:
             adb shell dumpsys window windows > /tmp/teo-diagnostics/window-windows.txt 2>&1 || true
             # Fail on a visible Android "not responding" dialog instead of reporting a false-green app launch.
             # Keep conditional shell logic on one line: android-emulator-runner starts a shell per script line.
-            if grep -Eiq "System UI isn't responding|isn't responding|is not responding" /tmp/teo-diagnostics/window-windows.txt 2>/dev/null; then echo 'Android system ANR dialog is visible over TEO; emulator UI test is not clean.'; exit 1; fi
+            if grep -Eiq "Application Not Responding|isn't responding|is not responding|ANR" /tmp/teo-diagnostics/window-windows.txt 2>/dev/null; then echo 'Android system ANR dialog is visible over TEO; emulator UI test is not clean.'; exit 1; fi
             # Fail only on TEO startup failure or a failed UI capture; unrelated logcat ANRs remain diagnostic evidence.
             test -s /tmp/teo-diagnostics/process.txt
             grep -q . /tmp/teo-diagnostics/process.txt
