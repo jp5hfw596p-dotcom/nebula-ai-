@@ -60,10 +60,11 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 34
+          # Use a lean Android 11 image for a deterministic CI smoke test; app target remains unchanged.
+          api-level: 30
           target: default
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -camera-back none -memory 4096 -cores 4 -skin 480x800
           disable-animations: true
           script: |
