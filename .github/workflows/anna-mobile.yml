@@ -30,7 +30,8 @@ jobs:
 
   android-release-apk:
     name: Build Android standalone APK
-    runs-on: ubuntu-latest
+    # macOS Intel runner provides native emulator acceleration; GitHub Ubuntu runner has no /dev/kvm.
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: mobile
@@ -57,8 +58,6 @@ jobs:
           unzip -l "$APK" | grep -E 'assets/index.android.bundle|assets/index.android.bundle.hbc'
       - name: Launch app in Android emulator
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           # Use the maintained Google APIs emulator image; Android 11's default image repeatedly stalled system_server and triggered SystemUI/Dialer ANRs in CI.
           api-level: 34
