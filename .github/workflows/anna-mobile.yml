@@ -31,7 +31,7 @@ jobs:
   android-release-apk:
     name: Build Android standalone APK
     # macOS Intel runner provides native emulator acceleration; GitHub Ubuntu runner has no /dev/kvm.
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     defaults:
       run:
         working-directory: mobile
