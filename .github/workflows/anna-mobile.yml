@@ -61,7 +61,7 @@ jobs:
         with:
           # Use the maintained Google APIs emulator image; Android 11's default image repeatedly stalled system_server and triggered SystemUI/Dialer ANRs in CI.
           api-level: 34
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_2
           # Configure AVD resources through action inputs; command-line -cores was overridden by the action's default (2).
