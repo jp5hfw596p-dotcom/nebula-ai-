@@ -78,7 +78,10 @@ jobs:
             adb shell getprop sys.boot_completed | tr -d "\\r" | grep -q "^1$"
             adb shell cmd package list packages >/dev/null
             adb logcat -d -v threadtime > /tmp/teo-diagnostics/preinstall-logcat.txt 2>&1 || true
-            adb install mobile/android/app/build/outputs/apk/release/app-release.apk
+            # This is an isolated CI emulator: disable Android's ADB package-verifier wait, which timed out during APK install despite a completed boot.
+            adb shell settings put global package_verifier_enable 0
+            adb shell settings put global verifier_verify_adb_installs 0
+            adb install --no-streaming mobile/android/app/build/outputs/apk/release/app-release.apk
             adb shell pm path com.teo.ai | tee /tmp/teo-diagnostics/package-path.txt
             # Inspect the installed package's declared launchable activities before starting it.
             adb shell dumpsys package com.teo.ai > /tmp/teo-diagnostics/package-dump.txt || true
