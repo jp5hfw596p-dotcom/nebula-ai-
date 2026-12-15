@@ -59,6 +59,8 @@ export default function App() {
   const [activityTopic, setActivityTopic] = useState('');
   const [listening, setListening] = useState(false);
   const [speechStatus, setSpeechStatus] = useState('');
+  const [voiceConversation, setVoiceConversation] = useState(false);
+  const lastVoiceTranscript = useRef('');
   const [apiToken, setApiToken] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
@@ -124,11 +126,18 @@ export default function App() {
     return () => animation.stop();
   }, [holoMotion]);
   const night = isNight(now, bedtime, wake);
-  useSpeechRecognitionEvent('start', () => { setListening(true); setSpeechStatus('POČÚVAM…'); });
+  useSpeechRecognitionEvent('start', () => { lastVoiceTranscript.current = ''; setListening(true); setSpeechStatus('POČÚVAM…'); });
   useSpeechRecognitionEvent('end', () => setListening(false));
   useSpeechRecognitionEvent('result', event => {
-    const transcript = event.results?.[0]?.transcript;
-    if (transcript) { setDraft(transcript); setSpeechStatus('ROZPOZNANÉ – STLAČ ODOSLAŤ'); }
+    const transcript = event.results?.[0]?.transcript?.trim();
+    if (transcript && event.isFinal && transcript !== lastVoiceTranscript.current) {
+      lastVoiceTranscript.current = transcript;
+      ExpoSpeechRecognitionModule.stop();
+      setSpeechStatus('ROZUMEL SOM. ODPOVEDÁM…');
+      void sendMessage(transcript);
+    } else if (transcript) {
+      setSpeechStatus('POČÚVAM: ' + transcript);
+    }
   });
   useSpeechRecognitionEvent('error', event => {
     setListening(false);
@@ -136,8 +145,9 @@ export default function App() {
   });
   async function startListening() {
     try {
+      if (!apiToken) { setSpeechStatus('Najprv sa prihlás do účtu TEO.'); return; }
       const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
-      if (!permission.granted) { setSpeechStatus('Povoľ mikrofón a rozpoznávanie reči v nastaveniach telefónu.'); return; }
+      if (!permission.granted) { setSpeechStatus('Povoľ mikrofón v nastaveniach telefónu.'); return; }
       if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) { setSpeechStatus('V telefóne nie je dostupná služba rozpoznávania reči.'); return; }
       setSpeechStatus('Spúšťam mikrofón…');
       ExpoSpeechRecognitionModule.start({ lang: 'sk-SK', interimResults: true, continuous: false, maxAlternatives: 1 });
@@ -216,11 +226,11 @@ export default function App() {
     } catch (e) { setAuthMessage(e instanceof Error ? e.message : 'Chyba pripojenia.'); }
     finally { setAuthBusy(false); }
   }
-  async function send() {
-    const q = draft.trim();
-    if (!q || !apiToken || authBusy) return;
-    const history = [...chat, 'TY: ' + q].slice(-30);
-    setChat(history); setDraft(''); setAuthBusy(true); setAuthMessage('');
+  async function sendMessage(q: string) {
+    const clean = q.trim();
+    if (!clean || !apiToken || authBusy) return;
+    const history = [...chat, 'TY: ' + clean].slice(-30);
+    setChat(history); setAuthBusy(true); setAuthMessage(''); setSpeechStatus('TEO PREMÝŠĽA…');
     try {
       const response = await fetch(API_BASE + '/api/chat', {
         method: 'POST',
@@ -232,15 +242,27 @@ export default function App() {
       const data = await response.json();
       if (response.status === 401) {
         await SecureStore.deleteItemAsync(KEY.apiToken); setApiToken(null);
+        setVoiceConversation(false);
         throw new Error('Relácia vypršala. Prihlás sa znova.');
       }
       if (!response.ok) throw new Error(data.detail || 'TEO momentálne neodpovedá.');
       const answer = String(data.reply || 'TEO nevrátil odpoveď.');
       const next = [...history, 'TEO: ' + answer].slice(-30);
       setChat(next); await AsyncStorage.setItem(KEY.history, JSON.stringify(next));
-      if (voice) { Speech.stop(); Speech.speak(answer, { language: 'sk-SK', rate: 0.9 }); }
-    } catch (e) { setAuthMessage(e instanceof Error ? e.message : 'Chyba spojenia s TEO.'); }
-    finally { setAuthBusy(false); }
+      setSpeechStatus('TEO HOVORÍ…');
+      Speech.stop();
+      Speech.speak(answer, {
+        language: 'sk-SK', rate: 0.9,
+        onDone: () => {
+          if (voiceConversation) { setSpeechStatus('TVOJ ŤAH. HOVOR…'); void startListening(); }
+          else setSpeechStatus('STLAČ MIKROFÓN A HOVOR.');
+        },
+        onError: () => setSpeechStatus('TEO odpovedal, ale hlas sa nepodarilo prehrať.'),
+      });
+    } catch (e) {
+      setAuthMessage(e instanceof Error ? e.message : 'Chyba spojenia s TEO.');
+      setSpeechStatus('SKÚS TO ZNOVA.');
+    } finally { setAuthBusy(false); }
   }
   async function logoutCloud() {
     if (apiToken) {
@@ -351,8 +373,24 @@ export default function App() {
             </> : <>
               <View style={s.progressRow}><Text style={s.note}>TEO AI • CLOUD PRIPOJENÝ</Text><Pressable onPress={logoutCloud}><Text style={s.secondaryText}>ODHLÁSIŤ</Text></Pressable></View>
               <View style={s.chatBox}>{chat.slice(-6).map((line, i) => <Text key={i} style={s.chatLine}>{line}</Text>)}</View>
-              <View style={s.composer}><TextInput value={draft} onChangeText={setDraft} editable={!authBusy} placeholder="Napíš alebo povedz Teovi…" placeholderTextColor="#7893a8" style={s.chatInput}/><Pressable disabled={authBusy || listening} onPress={startListening} style={[s.send, listening && s.topicSelected]}><Text style={s.sendText}>{listening ? '◼' : '🎙'}</Text></Pressable><Pressable disabled={authBusy || !draft.trim()} onPress={send} style={s.send}><Text style={s.sendText}>➤</Text></Pressable></View>
-              {!!speechStatus && <Text style={s.note}>{speechStatus}</Text>}
+              <View style={s.voiceOnlyPanel}>
+                <Pressable disabled={authBusy} onPress={() => {
+                  if (voiceConversation || listening) {
+                    setVoiceConversation(false); setListening(false); Speech.stop();
+                    try { ExpoSpeechRecognitionModule.stop(); } catch {}
+                    setSpeechStatus('HLASOVÝ ROZHOVOR POZASTAVENÝ.');
+                  } else {
+                    setVoiceConversation(true);
+                    setSpeechStatus('PRIPRAV SA. TERAZ HOVOR.');
+                    void startListening();
+                  }
+                }} style={[s.voiceButton, (listening || voiceConversation) && s.voiceButtonActive]}>
+                  <Text style={s.voiceButtonIcon}>{listening ? '🎙️' : voiceConversation ? '⏹' : '🎤'}</Text>
+                  <Text style={s.voiceButtonText}>{listening ? 'POČÚVAM ŤA' : voiceConversation ? 'UKONČIŤ ROZHOVOR' : 'ROZPRÁVAŤ SA S TEOM'}</Text>
+                </Pressable>
+                <Text style={s.voiceHint}>Hovor prirodzene po slovensky. TEO tvoju otázku automaticky odošle, odpovie nahlas a potom bude znovu počúvať.</Text>
+                {!!speechStatus && <Text style={s.note}>{speechStatus}</Text>}
+              </View>
             </>}
             {!!authMessage && <Text style={s.note}>{authMessage}</Text>}
           </View>}
@@ -363,5 +401,5 @@ export default function App() {
   </SafeAreaView>;
 }
 const s = StyleSheet.create({
-  safe:{flex:1,backgroundColor:'#07111f'},flex:{flex:1,paddingHorizontal:16},header:{flexDirection:'row',alignItems:'center',paddingVertical:12,borderBottomWidth:1,borderColor:'#1d3c54'},logo:{width:44,height:44,borderRadius:14,backgroundColor:'#123b52',borderWidth:1,borderColor:'#52d8ed',alignItems:'center',justifyContent:'center'},logoText:{color:'#9cf4ff',fontSize:26,fontWeight:'900'},brand:{flex:1,marginLeft:12},title:{color:'#e7fbff',fontSize:20,fontWeight:'900',letterSpacing:4},subtitle:{color:'#83a5b8',fontSize:8,letterSpacing:1.4},parentButton:{padding:10},parentIcon:{color:'#8eeeff',fontSize:23},status:{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:10},dot:{width:8,height:8,borderRadius:8},green:{backgroundColor:'#44d7b1'},red:{backgroundColor:'#ffb45c'},statusText:{color:'#8daabb',fontSize:9,letterSpacing:1.5},content:{paddingBottom:18,gap:12},holoStage:{width:'100%',backgroundColor:'#061a2b',borderWidth:1,borderColor:'#167da5',borderRadius:24,padding:10,alignItems:'center',overflow:'hidden',shadowColor:'#00cfff',shadowOpacity:0.22,shadowRadius:18,elevation:9},holoTopLine:{width:'100%',flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingHorizontal:4,paddingTop:3,paddingBottom:1},liveBadge:{flexDirection:'row',alignItems:'center',gap:6,borderWidth:1,borderColor:'#1e806f',backgroundColor:'#0b302f',borderRadius:20,paddingHorizontal:10,paddingVertical:6},liveDot:{width:6,height:6,borderRadius:6,backgroundColor:'#55efbd'},liveText:{color:'#83f2d3',fontSize:8,fontWeight:'900',letterSpacing:1.2},holoTag:{color:'#74b6cc',fontSize:8,fontWeight:'800',letterSpacing:1.5},heroImage:{width:'100%',height:260},holoMessageBox:{width:'100%',borderTopWidth:1,borderTopColor:'#16445c',backgroundColor:'#092238',borderRadius:14,paddingHorizontal:10,paddingTop:9,paddingBottom:5},holoHint:{color:'#d2faff',fontSize:12,fontWeight:'700',textAlign:'center',paddingHorizontal:8},holoBottomLine:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9,paddingTop:7,paddingBottom:2},holoTouch:{color:'#51dfff',fontSize:8,fontWeight:'900',letterSpacing:2},holoSpark:{color:'#78eaff',fontSize:10,letterSpacing:2},holoTop:{width:'100%',flexDirection:'row',justifyContent:'space-between',alignItems:'center'},holoBrand:{color:'#48dfff',fontSize:20,fontWeight:'900',letterSpacing:2,textShadowColor:'#00bfff',textShadowRadius:12},holoWave:{color:'#39d9ff',fontSize:22,fontWeight:'900'},holoOrb:{width:230,height:230,borderRadius:120,borderWidth:2,borderColor:'#16cfff',backgroundColor:'#092e4c',alignItems:'center',justifyContent:'center',shadowColor:'#00bfff',shadowOpacity:0.9,shadowRadius:24,elevation:16},holoOrbRoutine:{borderColor:'#48f1cf',backgroundColor:'#0b3946'},holoFace:{width:190,height:190,borderRadius:100,borderWidth:1,borderColor:'#76eaff',backgroundColor:'#174d70',alignItems:'center',justifyContent:'center'},holoAvatar:{fontSize:112},holoName:{color:'#a9f6ff',fontSize:17,fontWeight:'900',letterSpacing:2,textAlign:'center'},holoCaption:{color:'#5bdcff',fontSize:9,fontWeight:'800',letterSpacing:1.2,textAlign:'center'},holoPlatform:{width:'90%',height:24,borderWidth:2,borderColor:'#12cfff',borderRadius:50,backgroundColor:'#0a3655',alignItems:'center',justifyContent:'center',shadowColor:'#00cfff',shadowOpacity:0.9,shadowRadius:16,elevation:12},platformBot:{color:'#8ff6ff',fontSize:16,fontWeight:'900'},holoShortcuts:{flexDirection:'row',justifyContent:'space-between',width:'100%'},holoShortcut:{width:46,height:46,borderRadius:12,borderWidth:1,borderColor:'#14bde8',backgroundColor:'#0a2b47',alignItems:'center',justifyContent:'center'},shortcutIcon:{fontSize:22},mainNav:{flexDirection:'row',gap:6,justifyContent:'space-between'},navTile:{flex:1,minHeight:66,borderWidth:1,borderColor:'#24516c',borderRadius:12,backgroundColor:'#0b2135',alignItems:'center',justifyContent:'center',gap:4},navTileActive:{borderColor:'#49e7ff',backgroundColor:'#10445d',shadowColor:'#27dfff',shadowOpacity:0.22,shadowRadius:9,elevation:4},navIcon:{fontSize:21},navText:{color:'#9deeff',fontSize:8,fontWeight:'900',letterSpacing:0.6},hero:{alignItems:'center',paddingVertical:12},orbit:{width:90,height:90,borderRadius:50,borderWidth:1,borderColor:'#36bcd4',backgroundColor:'#102b40',alignItems:'center',justifyContent:'center'},robot:{fontSize:48},heroTitle:{color:'#7cecff',fontWeight:'900',letterSpacing:3,marginTop:10},note:{color:'#93adbd',fontSize:11,lineHeight:17},card:{backgroundColor:'#0d2031',borderWidth:1,borderColor:'#28536d',borderRadius:18,padding:15,gap:11,shadowColor:'#00101e',shadowOpacity:0.25,shadowRadius:10,elevation:3},sectionTitle:{color:'#82eafa',fontSize:12,fontWeight:'900',letterSpacing:1.7},tabs:{flexDirection:'row',gap:8},tab:{flex:1,padding:10,borderWidth:1,borderColor:'#31566c',borderRadius:9,alignItems:'center'},tabActive:{backgroundColor:'#164359',borderColor:'#64dff0'},tabText:{color:'#d2edf2',fontSize:11,fontWeight:'800'},progressRow:{flexDirection:'row',justifyContent:'space-between'},percent:{color:'#8cecf7',fontSize:11,fontWeight:'800'},progressTrack:{height:6,backgroundColor:'#1b3548',borderRadius:6,overflow:'hidden'},progressFill:{height:6,backgroundColor:'#42cdbb'},task:{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:5},check:{width:23,height:23,borderWidth:1,borderColor:'#568398',borderRadius:6,alignItems:'center',justifyContent:'center'},checked:{backgroundColor:'#45cdb2',borderColor:'#45cdb2'},checkText:{color:'#07111f',fontWeight:'900'},taskText:{color:'#d8eaf0',fontSize:12},doneText:{color:'#729d96',textDecorationLine:'line-through'},success:{color:'#66e6c6',fontSize:11,fontWeight:'800'},activities:{flexDirection:'row',flexWrap:'wrap',gap:8},activity:{width:'48%',padding:12,borderWidth:1,borderColor:'#31566c',borderRadius:10,backgroundColor:'#10283b'},activitySelected:{borderColor:'#4ed9ef',backgroundColor:'#103b50'},topicButton:{padding:11,marginTop:7,borderWidth:1,borderColor:'#28536b',borderRadius:12,backgroundColor:'#0b263a'},topicSelected:{borderColor:'#4ed9ef',backgroundColor:'#103b50'},activityText:{color:'#d6f5f8',fontSize:12,fontWeight:'700'},activityPanel:{padding:10,backgroundColor:'#071a29',borderRadius:9,gap:8},chatBox:{gap:6},chatLine:{color:'#d2e5ed',fontSize:12,lineHeight:18},composer:{flexDirection:'row',gap:8},chatInput:{flex:1,minHeight:44,borderWidth:1,borderColor:'#31566c',borderRadius:9,paddingHorizontal:12,color:'#fff'},send:{width:44,borderRadius:9,backgroundColor:'#42c9da',alignItems:'center',justifyContent:'center'},sendText:{color:'#06121e',fontWeight:'900',fontSize:18},footer:{paddingVertical:12,alignItems:'center'},footerText:{color:'#66879c',fontSize:8,letterSpacing:1.2},parentPanel:{paddingTop:20,gap:13},label:{color:'#a9c5d2',fontSize:10,letterSpacing:1.2},field:{borderWidth:1,borderColor:'#31566c',backgroundColor:'#091827',borderRadius:9,padding:13,color:'#fff'},primary:{backgroundColor:'#42c9da',padding:14,borderRadius:9,alignItems:'center'},primaryText:{color:'#06121e',fontWeight:'900',fontSize:11},secondary:{borderWidth:1,borderColor:'#42c9da',padding:12,borderRadius:9,alignItems:'center'},secondaryText:{color:'#8eeeff',fontSize:10,fontWeight:'800'},error:{color:'#ff9d9d',fontSize:11},back:{marginTop:12,padding:12,alignItems:'center'},nightPanel:{flex:1,alignItems:'center',justifyContent:'center',gap:16,padding:20},moon:{fontSize:70},nightTitle:{color:'#9ceefa',fontSize:18,fontWeight:'900',letterSpacing:2},nightTime:{color:'#e9fbff',fontSize:42,fontWeight:'200'},activityPanelText:{color:'#fff'}
+  safe:{flex:1,backgroundColor:'#07111f'},flex:{flex:1,paddingHorizontal:16},header:{flexDirection:'row',alignItems:'center',paddingVertical:12,borderBottomWidth:1,borderColor:'#1d3c54'},logo:{width:44,height:44,borderRadius:14,backgroundColor:'#123b52',borderWidth:1,borderColor:'#52d8ed',alignItems:'center',justifyContent:'center'},logoText:{color:'#9cf4ff',fontSize:26,fontWeight:'900'},brand:{flex:1,marginLeft:12},title:{color:'#e7fbff',fontSize:20,fontWeight:'900',letterSpacing:4},subtitle:{color:'#83a5b8',fontSize:8,letterSpacing:1.4},parentButton:{padding:10},parentIcon:{color:'#8eeeff',fontSize:23},status:{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:10},dot:{width:8,height:8,borderRadius:8},green:{backgroundColor:'#44d7b1'},red:{backgroundColor:'#ffb45c'},statusText:{color:'#8daabb',fontSize:9,letterSpacing:1.5},content:{paddingBottom:18,gap:12},holoStage:{width:'100%',backgroundColor:'#061a2b',borderWidth:1,borderColor:'#167da5',borderRadius:24,padding:10,alignItems:'center',overflow:'hidden',shadowColor:'#00cfff',shadowOpacity:0.22,shadowRadius:18,elevation:9},holoTopLine:{width:'100%',flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingHorizontal:4,paddingTop:3,paddingBottom:1},liveBadge:{flexDirection:'row',alignItems:'center',gap:6,borderWidth:1,borderColor:'#1e806f',backgroundColor:'#0b302f',borderRadius:20,paddingHorizontal:10,paddingVertical:6},liveDot:{width:6,height:6,borderRadius:6,backgroundColor:'#55efbd'},liveText:{color:'#83f2d3',fontSize:8,fontWeight:'900',letterSpacing:1.2},holoTag:{color:'#74b6cc',fontSize:8,fontWeight:'800',letterSpacing:1.5},heroImage:{width:'100%',height:260},holoMessageBox:{width:'100%',borderTopWidth:1,borderTopColor:'#16445c',backgroundColor:'#092238',borderRadius:14,paddingHorizontal:10,paddingTop:9,paddingBottom:5},holoHint:{color:'#d2faff',fontSize:12,fontWeight:'700',textAlign:'center',paddingHorizontal:8},holoBottomLine:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9,paddingTop:7,paddingBottom:2},holoTouch:{color:'#51dfff',fontSize:8,fontWeight:'900',letterSpacing:2},holoSpark:{color:'#78eaff',fontSize:10,letterSpacing:2},holoTop:{width:'100%',flexDirection:'row',justifyContent:'space-between',alignItems:'center'},holoBrand:{color:'#48dfff',fontSize:20,fontWeight:'900',letterSpacing:2,textShadowColor:'#00bfff',textShadowRadius:12},holoWave:{color:'#39d9ff',fontSize:22,fontWeight:'900'},holoOrb:{width:230,height:230,borderRadius:120,borderWidth:2,borderColor:'#16cfff',backgroundColor:'#092e4c',alignItems:'center',justifyContent:'center',shadowColor:'#00bfff',shadowOpacity:0.9,shadowRadius:24,elevation:16},holoOrbRoutine:{borderColor:'#48f1cf',backgroundColor:'#0b3946'},holoFace:{width:190,height:190,borderRadius:100,borderWidth:1,borderColor:'#76eaff',backgroundColor:'#174d70',alignItems:'center',justifyContent:'center'},holoAvatar:{fontSize:112},holoName:{color:'#a9f6ff',fontSize:17,fontWeight:'900',letterSpacing:2,textAlign:'center'},holoCaption:{color:'#5bdcff',fontSize:9,fontWeight:'800',letterSpacing:1.2,textAlign:'center'},holoPlatform:{width:'90%',height:24,borderWidth:2,borderColor:'#12cfff',borderRadius:50,backgroundColor:'#0a3655',alignItems:'center',justifyContent:'center',shadowColor:'#00cfff',shadowOpacity:0.9,shadowRadius:16,elevation:12},platformBot:{color:'#8ff6ff',fontSize:16,fontWeight:'900'},holoShortcuts:{flexDirection:'row',justifyContent:'space-between',width:'100%'},holoShortcut:{width:46,height:46,borderRadius:12,borderWidth:1,borderColor:'#14bde8',backgroundColor:'#0a2b47',alignItems:'center',justifyContent:'center'},shortcutIcon:{fontSize:22},mainNav:{flexDirection:'row',gap:6,justifyContent:'space-between'},navTile:{flex:1,minHeight:66,borderWidth:1,borderColor:'#24516c',borderRadius:12,backgroundColor:'#0b2135',alignItems:'center',justifyContent:'center',gap:4},navTileActive:{borderColor:'#49e7ff',backgroundColor:'#10445d',shadowColor:'#27dfff',shadowOpacity:0.22,shadowRadius:9,elevation:4},navIcon:{fontSize:21},navText:{color:'#9deeff',fontSize:8,fontWeight:'900',letterSpacing:0.6},hero:{alignItems:'center',paddingVertical:12},orbit:{width:90,height:90,borderRadius:50,borderWidth:1,borderColor:'#36bcd4',backgroundColor:'#102b40',alignItems:'center',justifyContent:'center'},robot:{fontSize:48},heroTitle:{color:'#7cecff',fontWeight:'900',letterSpacing:3,marginTop:10},note:{color:'#93adbd',fontSize:11,lineHeight:17},card:{backgroundColor:'#0d2031',borderWidth:1,borderColor:'#28536d',borderRadius:18,padding:15,gap:11,shadowColor:'#00101e',shadowOpacity:0.25,shadowRadius:10,elevation:3},sectionTitle:{color:'#82eafa',fontSize:12,fontWeight:'900',letterSpacing:1.7},tabs:{flexDirection:'row',gap:8},tab:{flex:1,padding:10,borderWidth:1,borderColor:'#31566c',borderRadius:9,alignItems:'center'},tabActive:{backgroundColor:'#164359',borderColor:'#64dff0'},tabText:{color:'#d2edf2',fontSize:11,fontWeight:'800'},progressRow:{flexDirection:'row',justifyContent:'space-between'},percent:{color:'#8cecf7',fontSize:11,fontWeight:'800'},progressTrack:{height:6,backgroundColor:'#1b3548',borderRadius:6,overflow:'hidden'},progressFill:{height:6,backgroundColor:'#42cdbb'},task:{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:5},check:{width:23,height:23,borderWidth:1,borderColor:'#568398',borderRadius:6,alignItems:'center',justifyContent:'center'},checked:{backgroundColor:'#45cdb2',borderColor:'#45cdb2'},checkText:{color:'#07111f',fontWeight:'900'},taskText:{color:'#d8eaf0',fontSize:12},doneText:{color:'#729d96',textDecorationLine:'line-through'},success:{color:'#66e6c6',fontSize:11,fontWeight:'800'},activities:{flexDirection:'row',flexWrap:'wrap',gap:8},activity:{width:'48%',padding:12,borderWidth:1,borderColor:'#31566c',borderRadius:10,backgroundColor:'#10283b'},activitySelected:{borderColor:'#4ed9ef',backgroundColor:'#103b50'},topicButton:{padding:11,marginTop:7,borderWidth:1,borderColor:'#28536b',borderRadius:12,backgroundColor:'#0b263a'},topicSelected:{borderColor:'#4ed9ef',backgroundColor:'#103b50'},activityText:{color:'#d6f5f8',fontSize:12,fontWeight:'700'},activityPanel:{padding:10,backgroundColor:'#071a29',borderRadius:9,gap:8},chatBox:{gap:6},chatLine:{color:'#d2e5ed',fontSize:12,lineHeight:18},voiceOnlyPanel:{alignItems:'center',gap:12,paddingVertical:12},voiceButton:{width:'100%',minHeight:92,borderRadius:18,backgroundColor:'#42c9da',alignItems:'center',justifyContent:'center',gap:6,borderWidth:1,borderColor:'#8df3ff'},voiceButtonActive:{backgroundColor:'#12617a',borderColor:'#6cf1e2'},voiceButtonIcon:{fontSize:30},voiceButtonText:{color:'#06121e',fontWeight:'900',fontSize:12,letterSpacing:1},voiceHint:{color:'#93adbd',fontSize:11,lineHeight:17,textAlign:'center'},footer:{paddingVertical:12,alignItems:'center'},footerText:{color:'#66879c',fontSize:8,letterSpacing:1.2},parentPanel:{paddingTop:20,gap:13},label:{color:'#a9c5d2',fontSize:10,letterSpacing:1.2},field:{borderWidth:1,borderColor:'#31566c',backgroundColor:'#091827',borderRadius:9,padding:13,color:'#fff'},primary:{backgroundColor:'#42c9da',padding:14,borderRadius:9,alignItems:'center'},primaryText:{color:'#06121e',fontWeight:'900',fontSize:11},secondary:{borderWidth:1,borderColor:'#42c9da',padding:12,borderRadius:9,alignItems:'center'},secondaryText:{color:'#8eeeff',fontSize:10,fontWeight:'800'},error:{color:'#ff9d9d',fontSize:11},back:{marginTop:12,padding:12,alignItems:'center'},nightPanel:{flex:1,alignItems:'center',justifyContent:'center',gap:16,padding:20},moon:{fontSize:70},nightTitle:{color:'#9ceefa',fontSize:18,fontWeight:'900',letterSpacing:2},nightTime:{color:'#e9fbff',fontSize:42,fontWeight:'200'},activityPanelText:{color:'#fff'}
 });
