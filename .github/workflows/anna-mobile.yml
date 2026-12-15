@@ -49,7 +49,22 @@ jobs:
         run: npx expo prebuild --platform android --non-interactive
       - name: Build standalone release APK
         working-directory: mobile/android
-        run: ./gradlew assembleRelease
+        shell: bash
+        run: |
+          # Gradle Plugin Portal occasionally returns transient resolution failures on hosted runners.
+          # Retry dependency resolution without changing application dependencies or suppressing build errors.
+          for attempt in 1 2 3; do
+            echo "Android release build attempt ${attempt}/3"
+            if ./gradlew --no-daemon --refresh-dependencies assembleRelease; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle build failed; retrying dependency resolution in 20 seconds."
+              sleep 20
+            fi
+          done
+          echo "Android release build failed after 3 attempts."
+          exit 1
       - name: Verify embedded JavaScript bundle
         working-directory: mobile/android
         run: |
