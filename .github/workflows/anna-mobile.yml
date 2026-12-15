@@ -79,9 +79,9 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_2
-          # Configure AVD resources through action inputs; command-line -cores was overridden by the action's default (2).
-          cores: 4
-          ram-size: 4096
+          # Give the hosted Intel emulator more CPU/RAM headroom; earlier runs showed system and SystemUI ANRs from runner-wide stalls, not a TEO process ANR.
+          cores: 6
+          ram-size: 6144
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -camera-back none -skin 480x800
           disable-animations: true
           script: |
