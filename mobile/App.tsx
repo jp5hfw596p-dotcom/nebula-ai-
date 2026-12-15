@@ -337,7 +337,7 @@ export default function App() {
           </View>}
           {(mainView === 'chat' || mainView === 'home') && <View style={s.card}>
             <Text style={s.sectionTitle}>POKECÁME SI?</Text>
-            {!routineApproved && <Text style={s.note}>Rozhovor sa sprístupní po rodičovskom potvrdení dennej rutiny.</Text>}
+            <Text style={s.note}>Môžeš sa s Teom rozprávať textom alebo hlasom. Rodičovské potvrdenie sa vyžaduje iba na detské aktivity.</Text>
             {!apiToken ? <>
               <Text style={s.note}>Pre AI rozhovor sa pripoj k zabezpečenému účtu TEO cez cloud.</Text>
               <View style={s.tabs}>
@@ -351,7 +351,7 @@ export default function App() {
             </> : <>
               <View style={s.progressRow}><Text style={s.note}>TEO AI • CLOUD PRIPOJENÝ</Text><Pressable onPress={logoutCloud}><Text style={s.secondaryText}>ODHLÁSIŤ</Text></Pressable></View>
               <View style={s.chatBox}>{chat.slice(-6).map((line, i) => <Text key={i} style={s.chatLine}>{line}</Text>)}</View>
-              <View style={s.composer}><TextInput value={draft} onChangeText={setDraft} editable={routineApproved && !authBusy} placeholder={routineApproved ? 'Napíš alebo povedz Teovi…' : 'Najprv dokonči rutinu 🔒'} placeholderTextColor="#7893a8" style={s.chatInput}/><Pressable disabled={!routineApproved || authBusy || listening} onPress={startListening} style={[s.send, listening && s.topicSelected]}><Text style={s.sendText}>{listening ? '◼' : '🎙'}</Text></Pressable><Pressable disabled={!routineApproved || authBusy || !draft.trim()} onPress={send} style={s.send}><Text style={s.sendText}>➤</Text></Pressable></View>
+              <View style={s.composer}><TextInput value={draft} onChangeText={setDraft} editable={!authBusy} placeholder="Napíš alebo povedz Teovi…" placeholderTextColor="#7893a8" style={s.chatInput}/><Pressable disabled={authBusy || listening} onPress={startListening} style={[s.send, listening && s.topicSelected]}><Text style={s.sendText}>{listening ? '◼' : '🎙'}</Text></Pressable><Pressable disabled={!routineApproved || authBusy || !draft.trim()} onPress={send} style={s.send}><Text style={s.sendText}>➤</Text></Pressable></View>
               {!!speechStatus && <Text style={s.note}>{speechStatus}</Text>}
             </>}
             {!!authMessage && <Text style={s.note}>{authMessage}</Text>}
