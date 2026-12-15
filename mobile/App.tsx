@@ -333,7 +333,7 @@ export default function App() {
               {(activity.includes('Hry') ? ['Hádanky', 'Kvíz pre deti', 'Pamäťová hra', 'Uhádni zviera'] : activity.includes('Rozprávky') ? ['Rozprávka na dobrú noc', 'Dobrodružstvo', 'Vymysli vlastný príbeh'] : activity.includes('Kreslenie') ? ['Zvieratá', 'Vesmír', 'Rozprávková postava'] : activity.includes('Učenie') ? ['Čísla a počítanie', 'Písmená a slová', 'Farby a tvary', 'Angličtina'] : activity.includes('Objavovanie') ? ['Dinosaury', 'Vesmír', 'Ľudské telo', 'Príroda'] : ['Rytmické opakovanie', 'Riekanky', 'Zvuky zvierat']).map(topic => <Pressable key={topic} style={[s.topicButton, activityTopic === topic && s.topicSelected]} onPress={() => setActivityTopic(topic)}><Text style={s.activityText}>{topic}</Text></Pressable>)}
               {!!activityTopic && <Pressable style={s.primary} onPress={() => { setDraft('TEO, spusti so mnou bezpečnú detskú aktivitu: ' + activity + ', téma ' + activityTopic + '. Vysvetli pravidlá jednoducho po slovensky a veď ma krok za krokom. Pri hre mi dávaj vždy iba jednu otázku a počkaj na moju odpoveď.'); setMainView('chat'); setActivity(''); setActivityTopic(''); }}><Text style={s.primaryText}>SPUSTIŤ S TEOM</Text></Pressable>}
               <Pressable onPress={() => { setActivity(''); setActivityTopic(''); }}><Text style={s.secondaryText}>ZAVRIEŤ</Text></Pressable>
-            </View>
+            </View>}
           </View>}
           {(mainView === 'chat' || mainView === 'home') && <View style={s.card}>
             <Text style={s.sectionTitle}>POKECÁME SI?</Text>
