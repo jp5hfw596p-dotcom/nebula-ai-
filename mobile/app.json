@@ -22,7 +22,18 @@
         "backgroundColor": "#07111f"
       }
     },
-    "plugins": [],
+    "plugins": [
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "TEO potrebuje mikrofón, aby rozumel tvojmu hlasu.",
+          "speechRecognitionPermission": "TEO potrebuje rozpoznávanie reči na hlasový rozhovor.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ]
+    ],
     "icon": "./teo-ai-icon.png",
     "splash": {
       "image": "./teo-ai-icon.png",
