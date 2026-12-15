@@ -359,7 +359,7 @@ export default function App() {
           </View>}
           {(mainView === 'chat' || mainView === 'home') && <View style={s.card}>
             <Text style={s.sectionTitle}>POKECÁME SI?</Text>
-            <Text style={s.note}>Môžeš sa s Teom rozprávať textom alebo hlasom. Rodičovské potvrdenie sa vyžaduje iba na detské aktivity.</Text>
+            <Text style={s.note}>TEO komunikuje iba hlasom. Povedz mu otázku prirodzene po slovensky. Rodičovské potvrdenie sa vyžaduje iba na detské aktivity.</Text>
             {!apiToken ? <>
               <Text style={s.note}>Pre AI rozhovor sa pripoj k zabezpečenému účtu TEO cez cloud.</Text>
               <View style={s.tabs}>
@@ -372,7 +372,7 @@ export default function App() {
               <Pressable disabled={authBusy || (authMode === 'register' && !registrationEnabled)} style={[s.primary, (authBusy || (authMode === 'register' && !registrationEnabled)) && { opacity: 0.5 }]} onPress={authenticate}><Text style={s.primaryText}>{authBusy ? 'ČAKAJ…' : authMode === 'register' ? 'VYTVORIŤ ÚČET' : 'PRIHLÁSIŤ SA'}</Text></Pressable>
             </> : <>
               <View style={s.progressRow}><Text style={s.note}>TEO AI • CLOUD PRIPOJENÝ</Text><Pressable onPress={logoutCloud}><Text style={s.secondaryText}>ODHLÁSIŤ</Text></Pressable></View>
-              <View style={s.chatBox}>{chat.slice(-6).map((line, i) => <Text key={i} style={s.chatLine}>{line}</Text>)}</View>
+              
               <View style={s.voiceOnlyPanel}>
                 <Pressable disabled={authBusy} onPress={() => {
                   if (voiceConversation || listening) {
