@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from openai import OpenAI
+from openai import AuthenticationError, OpenAI, RateLimitError
 from pydantic import BaseModel, Field
 
 load_dotenv()
@@ -245,9 +245,18 @@ def chat(request: ChatRequest, http_request: Request):
         )
         answer = response.choices[0].message.content
         return {"reply": answer or "Nepodarilo sa vytvoriť odpoveď."}
+    except AuthenticationError as exc:
+        print(f"NEBULA AI authentication failed: {type(exc).__name__}")
+        raise HTTPException(status_code=503, detail="OpenAI API kľúč nie je platný. Skontroluj OPENAI_API_KEY v Railway.") from exc
+    except RateLimitError as exc:
+        print(f"NEBULA AI quota/rate limit: {type(exc).__name__}: {exc}")
+        message = str(exc).lower()
+        if "insufficient_quota" in message or "credit_balance_exhausted" in message or "no credits remaining" in message:
+            raise HTTPException(status_code=503, detail="TEO potrebuje dostupný kredit v OpenAI API. Doplň kredit alebo nastav fakturáciu v OpenAI Billing.") from exc
+        raise HTTPException(status_code=429, detail="TEO je momentálne vyťažený. Skús to o chvíľu znova.") from exc
     except Exception as exc:
         print(f"NEBULA AI request failed: {type(exc).__name__}: {exc}")
-        raise HTTPException(status_code=502, detail="AI služba momentálne neodpovedá. Skontroluj API kľúč a pripojenie.") from exc
+        raise HTTPException(status_code=502, detail="TEO sa teraz nevie pripojiť k AI službe. Skús to znova o chvíľu.") from exc
 
 
 
