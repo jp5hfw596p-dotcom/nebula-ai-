@@ -225,7 +225,7 @@ def chat(request: ChatRequest, http_request: Request):
     if not api_key:
         raise HTTPException(status_code=503, detail="AI nie je nakonfigurovaná. Nastav OPENAI_API_KEY v súbore .env.")
     try:
-        client = OpenAI(api_key=api_key)
+        client = OpenAI(api_key=api_key, base_url=os.getenv("OPENAI_BASE_URL") or None)
         response = client.chat.completions.create(
             model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
             messages=[
